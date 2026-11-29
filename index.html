@@ -62,6 +62,7 @@ button{font:700 16px Archivo,system-ui,sans-serif;min-height:46px;border-radius:
 @keyframes flash{0%,40%{box-shadow:inset 4px 0 0 var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}100%{box-shadow:inset 4px 0 0 transparent}}
 @media(prefers-reduced-motion:reduce){.it.new{animation:none;box-shadow:inset 4px 0 0 var(--red)}}
 .it.fold{cursor:pointer;padding:12px 0}
+.it.fold>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .it.fold:not(.open)>:nth-child(n+3){display:none}
 .it.fold>b::after{content:" ›";color:var(--mut);font-weight:400;display:inline-block;transition:transform .2s}
 .it.fold.open>b::after{transform:rotate(90deg)}
@@ -400,6 +401,14 @@ const navLang=(navigator.language||'en').slice(0,2);
 const blank=()=>({dev:'FRW',lang:['fr','rw'].includes(navLang)?navLang:'en',clients:[],enc:[],mv:[],checks:[],acct:{init:0,date:''}});
 let st=blank(),dirty=false;
 try{const p=JSON.parse(localStorage.getItem(CACHE+':prefs'));if(p&&p.lang)st.lang=p.lang;if(p&&p.theme)st.theme=p.theme;if(p&&p.acc)st.acc=p.acc}catch(e){}
+/* keep only the payee's name: drop tokens, transaction ids and "was completed" from Mobile Money texts */
+function cleanName(n){
+  const o=String(n||'').replace(/\s+/g,' ').trim();
+  const c=o.replace(/\s+(?:with\s+token|and\s+ET\s+Id|ET\s+Id|was\s+completed|has\s+been\s+completed|successful)\b.*$/i,'')
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig,'')
+    .replace(/(?:\s+\d[\d-]{3,})+\s*$/,'').replace(/[\s:.,-]+$/,'').replace(/\s{2,}/g,' ').trim();
+  return c||o;
+}
 function normalize(){
   if(!T[st.lang])st.lang='en';
   ['clients','enc','mv','checks'].forEach(k=>{if(!Array.isArray(st[k]))st[k]=[]});
@@ -410,6 +419,7 @@ function normalize(){
   if(!Array.isArray(st.outCats))st.outCats=OUTC.slice();if(!st.outCats.includes('other'))st.outCats.push('other');
   if(!st.catNames||typeof st.catNames!=='object')st.catNames={};
   if(!st.dev)st.dev='FRW';
+  st.mv.forEach(m=>{if(m.desc&&m.src==='sms'){const c=cleanName(m.desc);if(c!==m.desc)m.desc=c}});
 }
 normalize();
 let UID=null,EMAIL='',synced=false,lastW={},chain=Promise.resolve(),syncT=null,gen=0,deferred=false,chan=null,parts={s:null,c:null,m:{}};
@@ -707,7 +717,7 @@ function parseSms(txt){
     const who=isIn?x.match(/from\s+(.+?)\s*(?:\(([^)]*)\)|\s+at\s+\d{4}|[.,]|$)/i):x.match(/\bto\s+(.+?)\s*(?:\(([^)]*)\)|\s+at\s+\d{4}|[.,]|$)/i);
     const dt=x.match(/(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/);
     const ft=x.match(/(?:FT\s*Id|Financial\s+Transaction\s+Id|Transaction\s+Id|TxId)\s*:?\s*(\d+)/i);
-    return{kind:isIn?'in':'out',mnt:am?num(am[1]):0,fee:isIn?0:(fe?num(fe[1]):0),bal:ba?num(ba[1]):null,nom:who?who[1].replace(/\s+/g,' ').trim():'',masq:who&&who[2]?who[2].trim():'',
+    return{kind:isIn?'in':'out',mnt:am?num(am[1]):0,fee:isIn?0:(fe?num(fe[1]):0),bal:ba?num(ba[1]):null,nom:who?cleanName(who[1]):'',masq:who&&who[2]?who[2].trim():'',
       date:dt?dt[1]:today,time:dt&&dt[2]||'',ref:ft?ft[1]:''};
   }).filter(p=>p&&p.mnt>0);
 }
