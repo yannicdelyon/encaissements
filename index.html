@@ -158,6 +158,14 @@ table.mt{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
 .cr .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.25;font-size:13px}
 .cr .v b{font-size:14px}
 .cr .v .p{color:var(--mut);margin-left:6px}
+.mo{border-bottom:1px solid var(--line)}
+.mo>summary{list-style:none;cursor:pointer;border-bottom:0}
+.mo>summary::-webkit-details-marker{display:none}
+.mo>summary .lb::after{content:" ›";color:var(--mut);font-weight:400;display:inline-block;transition:transform .2s}
+.mo[open]>summary .lb::after{transform:rotate(90deg)}
+.mdet{padding:0 0 10px 12px;border-left:3px solid var(--line);margin:0 0 10px 4px}
+.mdet .sh{font-size:15px;margin:10px 0 0}
+.mdet .cr{border-bottom:0;padding:2px 0}
 .sh{font-stretch:112%;font-weight:800;font-size:17px;margin:16px 0 2px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;color:var(--mut);border-radius:0;min-height:64px;font-size:13px;border-top:3px solid transparent;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative}
@@ -269,9 +277,6 @@ nav .cnt{position:absolute;top:6px;right:calc(50% - 30px);background:var(--warn)
     <div class="seg" id="statSeg"><button data-snat="all" data-t="natAll"></button><button data-snat="pro" data-t="natPro"></button><button data-snat="perso" data-t="natPerso"></button></div>
     <div class="legend"><span data-t="inL"></span><span class="lo" data-t="outL"></span></div>
     <div class="cb" id="bars"></div>
-    <h3 class="sh" data-t="outByCat"></h3>
-    <div class="cb" id="cBars"></div>
-    <div id="pWrap"><h3 class="sh" data-t="incByProj"></h3><div class="cb" id="pBars"></div></div>
   </section>
 
   <section id="v-set">
@@ -498,8 +503,9 @@ function connect(){
   chan=SB.channel('docs-'+UID).on('postgres_changes',{event:'*',schema:'public',table:'user_docs',filter:'user_id=eq.'+UID},p=>{if(p.new&&p.new.path){takeRow(p.new);apply()}}).subscribe();
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&UID&&synced&&!dirty)fetchAll()});
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.dataset&&d.dataset.mk&&openMonths){d.open?openMonths.add(d.dataset.mk):openMonths.delete(d.dataset.mk)}},true);
 /* new version published? reload once to pick it up (the home-screen app keeps old pages in cache) */
-const BUILD='20261129174442';
+const BUILD='20261129183030';
 async function checkUpdate(){
   try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;
     const m=(await r.text()).match(/const BUILD='(\d+)'/);
@@ -657,6 +663,7 @@ function renderClients(){
     ${t?'':`<button class="del" data-del-cli="${esc(c.id)}">${esc(l.del)}</button>`}</li>`}).join(''):`<li class="empty">${esc(l.noCli)}</li>`;
 }
 
+let openMonths=null;
 function renderStats(){
   const l=L(),dev=esc(st.dev),sn=st.snat,months=monthsBack(6),curKey=months[5];
   $('v-stat').querySelector('h2').textContent=l.statsTitle+' · '+st.dev;
@@ -664,19 +671,23 @@ function renderStats(){
   const mv=moves().filter(m=>sn==='all'||m.nat===sn);
   const data=months.map(k=>{const x=mv.filter(m=>m.date.slice(0,7)===k);const i=x.filter(m=>m.kind==='in').reduce((s,m)=>s+m.mnt,0),o=x.filter(m=>m.kind==='out').reduce((s,m)=>s+m.mnt,0);return{k,i,o,n:i-o}});
   const max=Math.max(1,...data.map(x=>Math.max(x.i,x.o)));
-  const to=data.reduce((s,x)=>s+x.o,0);
-  $('bars').innerHTML=data.slice().reverse().map(x=>`<div class="cr">
+  if(!openMonths)openMonths=new Set([curKey]);
+  const line=(lab,v,w,cls,pc)=>`<div class="cr w"><span class="lb">${esc(lab)}</span><span class="tk"><i${cls?' class="o"':''} style="width:${w.toFixed(1)}%"></i></span><span class="v"><b>${fmt(v)}</b>${pc!=null?`<span class="p">${pc}%</span>`:''}</span></div>`;
+  $('bars').innerHTML=data.slice().reverse().map(x=>{
+    const its=mv.filter(m=>m.date.slice(0,7)===x.k);
+    // income: client payments by client, the rest by category
+    const inc={};its.filter(m=>m.kind==='in').forEach(m=>{const k=m.cat==='client'?((cliById(m.cli)||{}).nom||l.delCli):(m.gap?l.gapTag:catName(m.cat));inc[k]=(inc[k]||0)+m.mnt});
+    const out={};its.filter(m=>m.kind==='out').forEach(m=>{const k=m.gap?l.gapTag:catName(m.cat);out[k]=(out[k]||0)+m.mnt});
+    const ir=Object.entries(inc).sort((a,b)=>b[1]-a[1]),or=Object.entries(out).sort((a,b)=>b[1]-a[1]);
+    const im=Math.max(1,...ir.map(e=>e[1])),om=Math.max(1,...or.map(e=>e[1]));
+    return `<details class="mo" data-mk="${x.k}"${openMonths.has(x.k)?' open':''}><summary class="cr">
     <span class="lb">${esc(lbl(x.k))}</span>
     <span class="tk"><i style="width:${(x.i/max*100).toFixed(1)}%"></i><i class="o" style="width:${(x.o/max*100).toFixed(1)}%"></i></span>
-    <span class="v"><b class="up">+${fmt(x.i)}</b><br>−${fmt(x.o)} <b class="${x.n<0?'dn':''}">= ${fmtS(x.n)}</b></span></div>`).join('');
-  const in6=mv.filter(m=>months.includes(m.date.slice(0,7)));
-  const byC={};in6.filter(m=>m.kind==='out').forEach(m=>byC[m.cat]=(byC[m.cat]||0)+m.mnt);
-  const cr=Object.entries(byC).sort((a,b)=>b[1]-a[1]),cmax=Math.max(1,...cr.map(c=>c[1]));
-  $('cBars').innerHTML=cr.length?cr.map(([c,v])=>`<div class="cr w"><span class="lb">${esc(catName(c))}</span><span class="tk"><i class="o" style="width:${(v/cmax*100).toFixed(1)}%"></i></span><span class="v"><b>${fmt(v)}</b><span class="p">${Math.round(v/to*100)}%</span></span></div>`).join(''):`<p class="empty">${esc(l.noPeriod)}</p>`;
-  $('pWrap').style.display=sn==='perso'?'none':'';
-  const byP={};st.enc.filter(e=>months.includes(e.date.slice(0,7))).forEach(e=>{const p=e.proj||'';byP[p]=(byP[p]||0)+e.mnt});
-  const pr=Object.entries(byP).sort((a,b)=>b[1]-a[1]),pm=Math.max(1,...pr.map(p=>p[1]));
-  $('pBars').innerHTML=pr.length?pr.map(([p,v])=>`<div class="cr w"><span class="lb">${esc(p||l.noProj)}</span><span class="tk"><i style="width:${(v/pm*100).toFixed(1)}%"></i></span><span class="v"><b>${fmt(v)}</b></span></div>`).join(''):`<p class="empty">${esc(l.noPeriod)}</p>`;
+    <span class="v"><b class="up">+${fmt(x.i)}</b><br>−${fmt(x.o)} <b class="${x.n<0?'dn':''}">= ${fmtS(x.n)}</b></span></summary>
+    <div class="mdet">${!ir.length&&!or.length?`<p class="empty">${esc(l.noPeriod)}</p>`:''}
+      ${ir.length?`<h3 class="sh">${esc(l.inL)}</h3>`+ir.map(([k,v])=>line(k,v,v/im*100,false,Math.round(v/x.i*100))).join(''):''}
+      ${or.length?`<h3 class="sh">${esc(l.outL)}</h3>`+or.map(([k,v])=>line(k,v,v/om*100,true,Math.round(v/x.o*100))).join(''):''}
+    </div></details>`}).join('');
 }
 
 function renderSettings(){
@@ -733,8 +744,8 @@ function parseSms(txt){
 const matchCli=p=>p.nom?st.clients.find(c=>norm(c.nom)===norm(p.nom))||st.clients.find(c=>p.masq&&c.sms===p.masq):null;
 function guessCat(n){
   if(/engen|station|fuel|essence|merez|petrol|kobil|total\b|sp\b/i.test(n))return 'fuel';
-  if(/mtn|airtel|internet|canal|startimes/i.test(n))return 'telecom';
   if(/reg\b|wasac|cash ?power|electric/i.test(n))return 'bills';
+  if(/mtn|airtel|internet|canal|startimes/i.test(n))return 'telecom';
   if(/pharma|clinic|hospital|h[oô]pital/i.test(n))return 'health';
   if(/rra|revenue|douane|customs/i.test(n))return 'tax';
   if(/simba|supermarket|march[eé]|market|alimentation/i.test(n))return 'food';
