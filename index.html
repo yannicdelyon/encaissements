@@ -61,6 +61,11 @@ button{font:700 16px Archivo,system-ui,sans-serif;min-height:46px;border-radius:
 .it.new{animation:flash 3s ease-out}
 @keyframes flash{0%,40%{box-shadow:inset 4px 0 0 var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}100%{box-shadow:inset 4px 0 0 transparent}}
 @media(prefers-reduced-motion:reduce){.it.new{animation:none;box-shadow:inset 4px 0 0 var(--red)}}
+.it.fold{cursor:pointer;padding:12px 0}
+.it.fold:not(.open)>:nth-child(n+3){display:none}
+.it.fold>b::after{content:" ›";color:var(--mut);font-weight:400;display:inline-block;transition:transform .2s}
+.it.fold.open>b::after{transform:rotate(90deg)}
+.it.fold.open{padding:14px 0}
 .it.todo{background:linear-gradient(90deg,color-mix(in srgb,var(--warn) 10%,transparent),transparent 70%)}
 .amt{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .amt.in{color:var(--up)}
@@ -595,7 +600,7 @@ function renderOps(){
     const name=isEnc?(c?c.nom:l.delCli):(x.desc||(x.gap?l.gapDesc:catName(x.cat)));
     const tags=x.gap?`<span class="tag w">${esc(l.gapTag)}</span>`:(!x.nat?`<span class="tag w">${esc(l.natNone)}</span>`:`<span class="tag">${esc(natName(x.nat))}</span>`)
       +(isEnc?`<span class="tag c">${esc(x.proj||catName('client'))}</span>`:catSel(x));
-    return `<li class="it${!x.nat?' todo':''}${newIds.has(x.id)?' new':''}">
+    return `<li class="it fold${openRows.has(x.id)?' open':''}${!x.nat?' todo':''}${newIds.has(x.id)?' new':''}" data-row="${esc(x.id)}" aria-expanded="${openRows.has(x.id)}">
     <b>${esc(name)}</b><span class="amt${x.kind==='in'?' in':''}">${x.kind==='in'?'+':'−'}${fmt(x.mnt)} ${dev}</span>
     <span class="meta">${tags}${esc(x.gap?gapSpan(x):fdt(x))}${x.fee?' · '+esc(l.feeIncl)+' '+fmt(x.fee):''}${x.ref?' · FT '+esc(x.ref):''}</span>
     <span class="meta" style="text-align:right;white-space:nowrap">${after[x.id]!=null?esc(l.balShort)+' '+fmtS(after[x.id]):''}</span>
@@ -718,6 +723,7 @@ function guessCat(n){
 }
 /* Validating stores every SMS right away, in time order. Whatever is not known yet stays "to sort" and can be justified later. */
 let newIds=new Set();
+const openRows=new Set();
 const known=ref=>!!ref&&(st.enc.some(e=>e.ref===ref)||st.mv.some(m=>m.ref===ref));
 function importSms(){
   const ps=parseSms($('smsTxt').value),l=L();
@@ -798,6 +804,8 @@ $('fCliForm').addEventListener('submit',ev=>{
 });
 document.addEventListener('click',ev=>{
   const g=s=>ev.target.closest(s);
+  const row=g('#opsList li[data-row]');
+  if(row&&!g('button,select,input,option,label')){const id=row.dataset.row;openRows.has(id)?openRows.delete(id):openRows.add(id);row.classList.toggle('open');row.setAttribute('aria-expanded',openRows.has(id))}
   const en=g('[data-encnat]'),lb=g('[data-lang]'),th=g('[data-th]'),ac=g('[data-acc]'),ok=g('[data-okind]'),onb=g('[data-onat]'),sn=g('[data-snat]'),setn=g('[data-setnat]');
   const dc=g('[data-del-cli]'),oc=g('[data-open-cli]'),cm=g('[data-m]'),nb=g('#nav button');
   if(lb)setLang(lb.dataset.lang);
