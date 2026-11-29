@@ -498,6 +498,15 @@ function connect(){
   chan=SB.channel('docs-'+UID).on('postgres_changes',{event:'*',schema:'public',table:'user_docs',filter:'user_id=eq.'+UID},p=>{if(p.new&&p.new.path){takeRow(p.new);apply()}}).subscribe();
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&UID&&synced&&!dirty)fetchAll()});
+/* new version published? reload once to pick it up (the home-screen app keeps old pages in cache) */
+const BUILD='20261129174442';
+async function checkUpdate(){
+  try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+    const m=(await r.text()).match(/const BUILD='(\d+)'/);
+    if(m&&m[1]!==BUILD&&!dirty){location.reload()}}catch(e){}
+}
+setTimeout(checkUpdate,1500);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 
 /* ---------- helpers ---------- */
 const L=()=>T[st.lang];
