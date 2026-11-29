@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Encaissements</title>
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Encaissements">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calme, net, outil de caisse quotidien
+   IDEA: un relevé de compte façon horaire suisse, chaque ligne marquée pro ou perso
+   PICTURE: le solde du compte en grand chiffre, puis les opérations venues des SMS
+   COLOUR and TYPE: blanc, noir, couleur d'accent au choix ; Archivo large
+   LAYOUT: une colonne, onglets en bas façon appli, filet épais en haut */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--card:light-dark(#f6f6f6,#181818);--red:#e4002b;--up:light-dark(#0a7d3b,#4cc982);--neg:light-dark(#c4001f,#ff6b81);--warn:light-dark(#9a5b00,#ffb347)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{border-top:8px solid var(--ink);padding:14px max(5vw,16px) 8px;max-width:720px;margin:0 auto}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hr{display:flex;gap:6px;flex:none}
+h1{font-size:15px;font-weight:700;margin:0;color:var(--mut)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:var(--bg);color:var(--mut);border-radius:0;font-size:15px;min-height:40px;padding:0 10px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.lang{display:flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.lang button{background:none;color:var(--mut);min-height:36px;min-width:38px;border-radius:0;font-size:13px;padding:0 6px}
+.lang button.on{background:var(--ink);color:var(--bg)}
+.thq{background:none;color:var(--ink);border:1.5px solid var(--line);border-radius:10px;min-height:36px;min-width:38px;padding:0;font-size:18px;line-height:1}
+.big{font-stretch:112%;font-weight:800;font-size:clamp(38px,11.5vw,64px);line-height:1.05;margin:2px 0 0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.big small{font-size:.4em;font-weight:700;margin-left:6px}
+.big.neg{color:var(--neg)}
+.sub{color:var(--mut);font-size:14px;margin:4px 0 0}
+.sub b{font-variant-numeric:tabular-nums;white-space:nowrap}
+main{max-width:720px;margin:0 auto;padding:8px max(5vw,16px)}
+section{display:none}section.on{display:block}
+h2{font-stretch:112%;font-weight:800;font-size:24px;margin:24px 0 10px}
+form,.card{display:grid;gap:12px;background:var(--card);padding:16px;border-radius:14px}
+details.man{margin-top:12px;border:1.5px solid var(--line);border-radius:14px;padding:0 16px}
+details.man summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:700;color:var(--mut)}
+details.man form{background:none;padding:0 0 16px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+input,select,textarea{font:16px Archivo,system-ui,sans-serif;padding:11px 12px;min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:110px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+button{font:700 16px Archivo,system-ui,sans-serif;min-height:46px;border-radius:10px;border:0;cursor:pointer}
+.pri{background:var(--red);color:#fff}
+.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line);padding:0 14px}
+.list{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--line);align-items:center}
+.it b{font-weight:700}
+.it.new{animation:flash 3s ease-out}
+@keyframes flash{0%,40%{box-shadow:inset 4px 0 0 var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}100%{box-shadow:inset 4px 0 0 transparent}}
+@media(prefers-reduced-motion:reduce){.it.new{animation:none;box-shadow:inset 4px 0 0 var(--red)}}
+.it.todo{background:linear-gradient(90deg,color-mix(in srgb,var(--warn) 10%,transparent),transparent 70%)}
+.amt{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.amt.in{color:var(--up)}
+.meta{color:var(--mut);font-size:14px}
+.tag{display:inline-block;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;padding:1px 8px;border-radius:6px;margin-right:6px}
+.tag.c{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.tag.w{background:none;color:var(--warn);border:1.5px solid var(--warn)}
+.catsel{display:inline-block;width:auto;max-width:100%;min-height:34px;padding:2px 28px 2px 8px;font-size:16px;font-weight:700;border-radius:8px;margin:2px 6px 2px 0;vertical-align:middle;background:var(--card)}
+.gapfix{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
+.gapfix input,.gapfix select{min-height:40px;padding:8px 10px;font-size:16px}
+.ns{display:inline-grid;grid-auto-flow:column;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;justify-self:start}
+.ns button{min-height:36px;font-size:14px;padding:0 12px;border-radius:0;background:var(--bg);color:var(--mut)}
+.ns button.on{background:var(--ink);color:var(--bg)}
+.del{background:none;color:var(--mut);font-size:14px;min-height:36px;padding:0;text-decoration:underline;justify-self:end}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.filters select{flex:1 1 140px}
+.sumline{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:2px solid var(--ink);font-weight:700;flex-wrap:wrap}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+.acc{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.acc .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.acc .amt{font-size:20px}
+.sms{background:var(--card);border-radius:14px;padding:4px 16px;margin-top:12px;border:2px solid var(--red)}
+.sms summary{font-weight:800;font-stretch:112%;font-size:18px;min-height:48px;display:flex;align-items:center;cursor:pointer}
+.sms summary{justify-content:space-between;gap:10px}
+.info{flex:none;width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:italic 700 17px Georgia,serif}
+.info[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+.helpbox{margin:0;background:var(--bg);border-radius:10px;padding:10px 12px;line-height:1.45}
+.sync{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:var(--card);color:var(--mut);font-size:14px}
+.auth{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:max(6vh,24px) max(5vw,16px) 32px;border-top:8px solid var(--ink)}
+.auth[hidden]{display:none}
+.authbox{max-width:420px;margin:0 auto;display:grid;gap:16px}
+.authbox h1{font-stretch:112%;font-weight:800;font-size:40px;line-height:1.05;margin:0;color:var(--ink)}
+.authbox .lang{justify-self:start}
+.link{background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;padding:0;min-height:40px;font-weight:600;font-size:15px;justify-self:start}
+.amsg{margin:0;font-size:15px;color:var(--ink);background:var(--card);border-radius:10px;padding:10px 12px}
+.amsg[hidden]{display:none}
+.sms .in{display:grid;gap:12px;padding-bottom:16px}
+.pv{background:var(--bg);border:1.5px solid var(--line);display:grid;gap:10px;margin:0}
+.pv.dup{opacity:.6}
+.badge{font-size:13px;font-weight:700;color:var(--red)}
+.kind{font-size:13px;font-weight:700;padding:1px 8px;border-radius:6px;border:1.5px solid currentColor;margin-right:6px}
+.kpis{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:14px 0 6px}
+.kpi{background:var(--card);border-radius:14px;padding:12px 14px}
+.kpi span{display:block;font-size:13px;color:var(--mut)}
+.kpi b{display:block;font-stretch:112%;font-weight:800;font-size:clamp(18px,5.5vw,24px);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi i{font-style:normal;font-size:13px;font-weight:700}
+.up{color:var(--up)}.dn{color:var(--neg)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mut);margin-top:10px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--ink)}
+.legend .lo::before{background:var(--red)}
+.bars{margin:10px 0}
+.bar{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:4px 10px;align-items:center;padding:6px 0}
+.bar .lb{font-weight:700;font-size:14px}
+.bar .tr{position:relative;height:26px;background:var(--card);border-radius:6px;overflow:hidden}
+.bar .tr.sm{height:14px}
+.bar .fl{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:6px;transition:width .5s}
+.bar .fl.o{background:var(--red)}
+.bar .vl{grid-column:2;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.bar .vl b{color:var(--ink);font-size:15px}
+.bar .vl b.up{color:var(--up)}.bar .vl b.dn{color:var(--neg)}
+.bar.one{grid-template-columns:minmax(0,1fr)}.bar.one .vl{grid-column:1}
+table.mt{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.mt th{text-align:right;color:var(--mut);font-weight:600;padding:8px 4px;border-bottom:2px solid var(--ink)}
+.mt td{text-align:right;padding:10px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mt th:first-child,.mt td:first-child{text-align:left}
+.back{background:none;color:var(--ink);padding:0;min-height:44px;font-size:15px;margin-top:8px}
+.fh h2{margin:4px 0 2px}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:180px;margin:18px 0 6px;border-bottom:2px solid var(--ink)}
+.col{display:flex;flex-direction:column;justify-content:flex-end;height:100%;background:none;padding:0;min-height:0;border-radius:0}
+.col i{display:block;background:var(--ink);border-radius:4px 4px 0 0;min-height:2px;transition:height .5s}
+.col.sel i{background:var(--red)}
+.colx{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;text-align:center;font-size:13px;color:var(--mut);font-weight:600}
+.colx .sel{color:var(--red)}
+.readout{margin:10px 0 0;font-size:15px}.readout b{font-weight:800;font-variant-numeric:tabular-nums}
+.open{background:none;color:var(--ink);text-align:left;padding:0;min-height:auto;font-weight:700;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.sw{display:flex;gap:12px;flex-wrap:wrap}
+.sw button{width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--line)}
+.sw button.on{box-shadow:0 0 0 3px var(--ink)}
+.set{display:grid;gap:6px;margin-top:16px;font-size:14px;font-weight:600}
+.help{font-size:13px;color:var(--mut);font-weight:400;margin:0}
+.cb{margin:6px 0 4px}
+.cr{display:grid;grid-template-columns:3em minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
+.cr.w{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto}
+.cr .lb{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr .tk{display:grid;gap:2px}
+.cr .tk i{display:block;height:7px;border-radius:4px;background:var(--ink);min-width:2px}
+.cr .tk i.o{background:var(--red)}
+.cr.w .tk i{height:9px}
+.cr .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.25;font-size:13px}
+.cr .v b{font-size:14px}
+.cr .v .p{color:var(--mut);margin-left:6px}
+.sh{font-stretch:112%;font-weight:800;font-size:17px;margin:16px 0 2px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;color:var(--mut);border-radius:0;min-height:64px;font-size:13px;border-top:3px solid transparent;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative}
+nav button.on{color:var(--ink);border-top-color:var(--red)}
+nav .cnt{position:absolute;top:6px;right:calc(50% - 30px);background:var(--warn);color:var(--bg);font-size:12px;border-radius:9px;min-width:18px;padding:0 5px;line-height:18px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:end;justify-content:center;padding:16px}
+.dlg.show{display:flex}
+.dlg>div{background:var(--bg);border-radius:16px;padding:20px;width:100%;max-width:420px;display:grid;gap:12px}
+.note{font-size:13px;color:var(--mut);margin:20px 0 8px}
+@media(prefers-reduced-motion:reduce){.toast,.bar .fl,.col i{transition:none}}
+</style>
+</head>
+<body>
+<div class="auth" id="auth" hidden>
+  <div class="authbox">
+    <h1>Encaissements</h1>
+    <div class="lang" role="group" aria-label="Language / Langue"><button data-lang="en">EN</button><button data-lang="fr">FR</button><button data-lang="rw">RW</button></div>
+    <form id="fAuth" class="card">
+      <label><span data-t="authEmail"></span><input id="aEmail" type="email" autocomplete="email" inputmode="email" required></label>
+      <label><span data-t="authPw"></span><input id="aPw" type="password" autocomplete="current-password" minlength="6" required></label>
+      <button class="pri" type="submit" id="aGo"></button>
+      <button class="link" type="button" id="aSwitch"></button>
+      <button class="link" type="button" id="aForgot" data-t="forgot"></button>
+    </form>
+    <form id="fNewPw" class="card" hidden>
+      <label><span data-t="newPw"></span><input id="aNewPw" type="password" autocomplete="new-password" minlength="6" required></label>
+      <button class="pri" type="submit" data-t="savePw"></button>
+    </form>
+    <p class="amsg" id="aMsg" hidden></p>
+  </div>
+</div>
+<header>
+  <div class="hd">
+    <h1 id="ttl"></h1>
+  </div>
+  <p class="big" id="total">0</p>
+  <p class="sub" id="totsub"></p>
+</header>
+
+<main>
+  <p class="sync" id="sync" hidden></p>
+  <details class="sms" id="smsBox" open>
+    <summary><span data-t="smsTitle"></span><button type="button" class="info" id="smsInfo" aria-expanded="false">i</button></summary>
+    <div class="in">
+      <p class="meta helpbox" id="smsHelp" data-t="smsHelp" hidden></p>
+      <textarea id="smsTxt" data-ph="smsPh" aria-label="SMS"></textarea>
+      <div class="row2"><button class="ghost" id="smsClear" type="button" data-t="smsClear"></button><button class="pri" id="smsRead" type="button" data-t="smsRead"></button></div>
+          </div>
+  </details>
+
+  <section id="v-ops">
+    <h2 data-t="opsTitle"></h2>
+    <ul class="list" id="opsList"></ul>
+    <details class="man"><summary data-t="addManual"></summary>
+      <form id="fOps">
+        <div class="seg"><button type="button" data-okind="out" data-t="kOut"></button><button type="button" data-okind="in" data-t="kIn"></button></div>
+        <div class="seg"><button type="button" data-onat="pro" data-t="natPro"></button><button type="button" data-onat="perso" data-t="natPerso"></button></div>
+        <div class="row2">
+          <label><span data-t="amount"></span><input id="oMnt" type="number" inputmode="decimal" min="0" step="any" required placeholder="0"></label>
+          <label><span data-t="date"></span><input id="oDate" type="date" required></label>
+        </div>
+        <label id="oCliL"><span data-t="client"></span><select id="oCli"></select></label>
+        <label id="oProjL"><span data-t="projOpt"></span><input id="oProj" data-ph="projPh" autocapitalize="characters"></label>
+        <label id="oCatL"><span data-t="cat"></span><select id="oCatSel"></select></label>
+        <label><span data-t="desc"></span><input id="oDesc" data-ph="descPh"></label>
+        <button class="pri" type="submit" data-t="saveMv"></button>
+      </form>
+    </details>
+  </section>
+
+  <section id="v-cli">
+    <h2 data-t="clients"></h2>
+    <ul class="list" id="cliList"></ul>
+    <details class="man"><summary data-t="newCli"></summary>
+      <form id="fCliForm">
+        <label><span data-t="cliName"></span><input id="cNom" required data-ph="cliNamePh"></label>
+        <div class="row2">
+          <label><span data-t="phone"></span><input id="cTel" type="tel" inputmode="tel" placeholder="+250 …"></label>
+          <label><span data-t="accNo"></span><input id="cNum" data-ph="auto"></label>
+        </div>
+        <label><span data-t="noteL"></span><input id="cNote" data-ph="notePh"></label>
+        <button class="pri" type="submit" data-t="createCli"></button>
+      </form>
+    </details>
+  </section>
+
+  <section id="v-fiche">
+    <button class="back" id="back" type="button" data-t="back"></button>
+    <div class="fh" id="fHead"></div>
+    <div class="kpis" id="fKpis"></div>
+    <h2 data-t="rev12"></h2>
+    <div class="cols" id="fCols"></div>
+    <div class="colx" id="fColx"></div>
+    <p class="readout" id="fRead"></p>
+    <table class="mt">
+      <thead><tr><th data-t="month"></th><th data-t="payments"></th><th data-t="amount"></th><th data-t="change"></th></tr></thead>
+      <tbody id="fBody"></tbody>
+    </table>
+    <h2 data-t="byProject12"></h2>
+    <div class="bars" id="fProj"></div>
+    <h2 data-t="recent"></h2>
+    <ul class="list" id="fRecent"></ul>
+  </section>
+
+  <section id="v-stat">
+    <h2 data-t="statsTitle" style="margin-top:12px"></h2>
+    <div class="seg" id="statSeg"><button data-snat="all" data-t="natAll"></button><button data-snat="pro" data-t="natPro"></button><button data-snat="perso" data-t="natPerso"></button></div>
+    <div class="legend"><span data-t="inL"></span><span class="lo" data-t="outL"></span></div>
+    <div class="cb" id="bars"></div>
+    <h3 class="sh" data-t="outByCat"></h3>
+    <div class="cb" id="cBars"></div>
+    <div id="pWrap"><h3 class="sh" data-t="incByProj"></h3><div class="cb" id="pBars"></div></div>
+  </section>
+
+  <section id="v-set">
+    <h2 data-t="catsTitle"></h2>
+    <form id="fCat" class="card" style="grid-template-columns:minmax(0,1fr) auto;align-items:end">
+      <label><span data-t="newCat"></span><input id="newCat" data-ph="newCatPh" maxlength="40"></label>
+      <button class="pri" type="submit" data-t="addCat" style="padding:0 18px"></button>
+    </form>
+    <ul class="list" id="catList"></ul>
+    <h2 data-t="setTitle"></h2>
+    <div class="row2">
+      <label><span data-t="currency"></span><select id="dev"><option>FRW</option><option>FCFA</option><option>EUR</option><option>USD</option></select></label>
+      <label><span data-t="language"></span><select id="langSel"><option value="en">English</option><option value="fr">Français</option><option value="rw">Kinyarwanda</option></select></label>
+    </div>
+    <div class="set"><span data-t="theme"></span>
+      <div class="seg" id="thSeg"><button data-th="auto" data-t="auto"></button><button data-th="light" data-t="light"></button><button data-th="dark" data-t="dark"></button></div>
+    </div>
+    <div class="set"><span data-t="accent"></span><div class="sw" id="sw"></div></div>
+    <div class="set"><span data-t="account"></span>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="meta" id="accEmail" style="flex:1 1 160px;overflow-wrap:anywhere"></span><button class="ghost" type="button" id="logout" data-t="logout"></button></div>
+    </div>
+    <p class="note" data-t="demoNote"></p>
+  </section>
+</main>
+
+<nav id="nav" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+  <button data-v="ops"><span data-t="tabOps"></span><span class="cnt" id="todoCnt" hidden></span></button>
+  <button data-v="cli" data-t="tabCli"></button>
+  <button data-v="stat" data-t="tabStats"></button>
+  <button data-v="set" data-t="tabSet"></button>
+</nav>
+
+<div class="toast" id="toast"></div>
+<div class="dlg" id="dlg"><div>
+  <b id="dlgTxt"></b>
+  <div class="row2"><button class="ghost" id="dlgNo" data-t="cancel"></button><button class="pri" id="dlgYes" data-t="del"></button></div>
+</div></div>
+
+<script>
+{
+const T={
+ en:{loc:'en-GB',pay1:'payment',payN:'payments',balAll:'Account balance',thisM:'This month',
+  natPro:'Business',natPerso:'Personal',natAll:'All',natNone:'To sort',allNat:'Business and personal',toSort:n=>`${n} to sort`,
+  client:'Client',amount:'Amount',date:'Date',projPh:'e.g. PRJ-2026-014',projOpt:'Project no. (optional)',noProj:'No project',savePay:'Save payment',
+  incList:'Money received',addEncManual:'+ Add a client payment by hand',allCli:'All clients',allProj:'All projects',shownTot:'Total shown',noPay:'Nothing received yet.',delCli:'Deleted client',del:'Delete',cancel:'Cancel',
+  newCli:'+ New client',cliName:'Client name',cliNamePh:'e.g. Kivu Transit Ltd',phone:'Phone',accNo:'Account no.',auto:'auto',noteL:'Note',notePh:'Address, contact…',
+  createCli:'Create client account',clients:'Clients',noCli:'No clients.',firstCli:'Create a client first',
+  depList:'Expenses',addDepManual:'+ Add an expense by hand',cat:'Category',desc:'Payee / description',descPh:'e.g. petrol station, market…',saveMv:'Save',
+  allMonths:'All months',allCats:'All categories',noMv:'No expenses.',feeIncl:'incl. fee',
+  statsTitle:'Last 6 months',month:'Month',payments:'Payments',change:'Change',inL:'Income',outL:'Expenses',net:'Net',
+  in6:'Income (6 months)',out6:'Expenses (6 months)',net6:'Net (6 months)',curNet:'This month (net)',outByCat:'Expenses by category (6 months)',incByProj:'Client income by project (6 months)',noPeriod:'Nothing in this period.',
+  initTitle:'Opening balance',initHelp:'Money on the account on the start date. The balance then adds everything recorded from that date on.',fromDate:'Start date',saveInit:'Save',
+  setTitle:'Settings',currency:'Currency',language:'Language',theme:'Theme',light:'Light',dark:'Dark',accent:'Accent colour',colors:['Red','Blue','Green','Orange','Teal'],
+  demoNote:'Your data is private: only you can see it, on every phone where you open the app with your Claude account.',sync_loading:'Loading your data…',sync_offline:'Cannot reach the server for now: showing the copy saved on this phone.',sync_local:'Not connected: data is saved on this phone only.',sync_err:'Some changes could not be saved yet. They will be sent with the next change.',sync_full:'Storage is full: new data cannot be saved.',eraseAll:'Erase all data',
+  tabPay:'Income',tabDep:'Expenses',tabCli:'Clients',tabStats:'Stats',tabSet:'Settings',
+  tSaved:'Saved',tBadAmt:'Invalid amount',tCliCreated:'Client account created',tDeleted:'Deleted',tCliDeleted:'Client deleted',tErased:'Data erased',tInit:'Opening balance saved',
+  qDelPay:'Delete this payment?',qDelMv:'Delete this transaction?',qDelCli:'Delete this client?',qDelCliN:n=>`Delete this client and their ${n} payment(s)?`,qErase:'Erase all clients and transactions?',
+  back:'← Back to clients',rev12:'Revenue over 12 months',byProject12:'By project over 12 months',recent:'Latest payments',
+  tot12:'12-month total',avg12:'Monthly average',nPays:'Payments (12 months)',vsLast:'vs previous month',
+  smsTitle:'Paste a Mobile Money SMS',smsHelp:'Money received or spent. Copy the SMS, paste it here (several at once is fine), then tap Validate. Each one is filed at its date and time; anything unknown can be sorted later.',smsPh:'You have received … RWF from …',smsRead:'Validate',smsClear:'Clear',
+  smsNone:'No transaction found in this text.',smsDup:'Already recorded',smsNew:'New client',smsBal:'SMS balance',smsImport:n=>`Record ${n} transaction(s)`,smsDone:n=>`${n} transaction(s) recorded`,gapDesc:'Gap to justify',justPh:'What was it?',tGap:n=>`Balance gap of ${n} to justify`,tOk:'Balance matches the SMS ✓',checked:s=>`Checked against the SMS of ${s}`,recal:'Set opening balance from the first SMS',infoL:'How it works',gapTag:'Gap',catsTitle:'Expense categories',newCat:'New category',newCatPh:'e.g. Vehicle repairs',addCat:'Add',tCatAdded:'Category added',tCatExists:'This category already exists',qDelCat:n=>n?`Delete this category? Its ${n} transaction(s) will move to Other.`:'Delete this category?',opsTitle:'Transactions',kOut:'Expense',kIn:'Income',tabOps:'Transactions',addManual:'+ Add a transaction by hand',balShort:'Balance',inHint:'Business: pick the client, then tap Business. Personal: tap Personal.',between:(a,b)=>`between ${a} and ${b}`,upTo:b=>`up to ${b}`,noChecks:'No SMS with a balance yet',tRecal:'Opening balance adjusted',
+  cats:{gap:'To justify',client:'Client payment',rent:'Rent',fuel:'Fuel & travel',supplies:'Supplies',salaries:'Salaries & pay',telecom:'Phone & internet',fees:'Bank & MoMo fees',tax:'Taxes & customs',food:'Food',housing:'Housing',bills:'Water & power',health:'Health',school:'School',family:'Family',leisure:'Leisure',other:'Other',salary:'Salary',transfer:'Transfer received'}},
+ fr:{loc:'fr-FR',pay1:'encaissement',payN:'encaissements',balAll:'Solde du compte',thisM:'Ce mois',
+  natPro:'Pro',natPerso:'Perso',natAll:'Tout',natNone:'À classer',allNat:'Pro et perso',toSort:n=>`${n} à classer`,
+  client:'Client',amount:'Montant',date:'Date',projPh:'ex. PRJ-2026-014',projOpt:'N° de projet (facultatif)',noProj:'Sans projet',savePay:"Enregistrer l'encaissement",
+  incList:'Argent reçu',addEncManual:'+ Ajouter un encaissement à la main',allCli:'Tous les clients',allProj:'Tous les projets',shownTot:'Total affiché',noPay:"Rien de reçu pour l'instant.",delCli:'Client supprimé',del:'Supprimer',cancel:'Annuler',
+  newCli:'+ Nouveau client',cliName:'Nom du client',cliNamePh:'ex. Société Kivu Transit',phone:'Téléphone',accNo:'N° de compte',auto:'auto',noteL:'Note',notePh:'Adresse, contact…',
+  createCli:'Créer le compte client',clients:'Clients',noCli:'Aucun client.',firstCli:"Créez d'abord un client",
+  depList:'Dépenses',addDepManual:'+ Ajouter une dépense à la main',cat:'Catégorie',desc:'Bénéficiaire / description',descPh:'ex. station, marché…',saveMv:'Enregistrer',
+  allMonths:'Tous les mois',allCats:'Toutes catégories',noMv:'Aucune dépense.',feeIncl:'dont frais',
+  statsTitle:'Les 6 derniers mois',month:'Mois',payments:'Paiements',change:'Évolution',inL:'Entrées',outL:'Dépenses',net:'Résultat',
+  in6:'Entrées (6 mois)',out6:'Dépenses (6 mois)',net6:'Résultat (6 mois)',curNet:'Ce mois (résultat)',outByCat:'Dépenses par catégorie (6 mois)',incByProj:'Encaissements clients par projet (6 mois)',noPeriod:'Rien sur la période.',
+  initTitle:'Solde de départ',initHelp:'Montant présent sur le compte à la date de départ. Le solde ajoute ensuite tout ce qui est saisi à partir de cette date.',fromDate:'Date de départ',saveInit:'Enregistrer',
+  setTitle:'Réglages',currency:'Devise',language:'Langue',theme:'Thème',light:'Clair',dark:'Sombre',accent:"Couleur d'accent",colors:['Rouge','Bleu','Vert','Orange','Turquoise'],
+  demoNote:"Vos données sont privées : vous seul les voyez, sur chaque téléphone où vous ouvrez l'appli avec votre compte Claude.",sync_loading:'Chargement de vos données…',sync_offline:'Serveur injoignable pour le moment : affichage de la copie enregistrée sur ce téléphone.',sync_local:'Non connecté : les données sont enregistrées sur ce téléphone seulement.',sync_err:"Certaines modifications n'ont pas encore pu être enregistrées. Elles partiront avec la prochaine modification.",sync_full:'Stockage plein : les nouvelles données ne peuvent pas être enregistrées.',eraseAll:'Effacer toutes les données',
+  tabPay:'Entrées',tabDep:'Dépenses',tabCli:'Clients',tabStats:'Stats',tabSet:'Réglages',
+  tSaved:'Enregistré',tBadAmt:'Montant invalide',tCliCreated:'Compte client créé',tDeleted:'Supprimé',tCliDeleted:'Client supprimé',tErased:'Données effacées',tInit:'Solde de départ enregistré',
+  qDelPay:'Supprimer cet encaissement ?',qDelMv:'Supprimer cette opération ?',qDelCli:'Supprimer ce client ?',qDelCliN:n=>`Supprimer ce client et ses ${n} encaissement(s) ?`,qErase:'Effacer tous les clients et toutes les opérations ?',
+  back:'← Retour aux clients',rev12:"Chiffre d'affaires sur 12 mois",byProject12:'Par projet sur 12 mois',recent:'Derniers encaissements',
+  tot12:'Total 12 mois',avg12:'Moyenne mensuelle',nPays:'Paiements (12 mois)',vsLast:'vs mois précédent',
+  smsTitle:'Coller un SMS Mobile Money',smsHelp:"Argent reçu ou dépensé. Copiez le SMS, collez-le ici (plusieurs à la fois, c'est possible), puis touchez Valider. Chaque SMS est rangé à sa date et son heure ; ce qui est inconnu pourra être classé plus tard.",smsPh:'You have received … RWF from …',smsRead:'Valider',smsClear:'Effacer',
+  smsNone:'Aucune opération trouvée dans ce texte.',smsDup:'Déjà enregistré',smsNew:'Nouveau client',smsBal:'Solde SMS',smsImport:n=>`Enregistrer ${n} opération(s)`,smsDone:n=>`${n} opération(s) enregistrée(s)`,gapDesc:'Écart à justifier',justPh:"De quoi s'agit-il ?",tGap:n=>`Écart de ${n} à justifier`,tOk:'Solde conforme au SMS ✓',checked:s=>`Vérifié avec le SMS du ${s}`,recal:'Caler le solde de départ sur le premier SMS',infoL:'Comment ça marche',gapTag:'Écart',catsTitle:'Catégories de dépenses',newCat:'Nouvelle catégorie',newCatPh:'ex. Réparations véhicule',addCat:'Ajouter',tCatAdded:'Catégorie ajoutée',tCatExists:'Cette catégorie existe déjà',qDelCat:n=>n?`Supprimer cette catégorie ? Ses ${n} opération(s) passeront dans « Autre ».`:'Supprimer cette catégorie ?',opsTitle:'Opérations',kOut:'Dépense',kIn:'Entrée',tabOps:'Opérations',addManual:'+ Ajouter une opération à la main',balShort:'Solde',inHint:'Pro : choisissez le client puis touchez Pro. Perso : touchez Perso.',between:(a,b)=>`entre le ${a} et le ${b}`,upTo:b=>`jusqu'au ${b}`,noChecks:'Aucun SMS avec solde pour le moment',tRecal:'Solde de départ ajusté',
+  cats:{gap:'À justifier',client:'Encaissement client',rent:'Loyer',fuel:'Carburant et déplacements',supplies:'Fournitures',salaries:'Salaires et rémunération',telecom:'Téléphone et internet',fees:'Frais bancaires et MoMo',tax:'Impôts et douane',food:'Alimentation',housing:'Logement',bills:'Eau et électricité',health:'Santé',school:'École',family:'Famille',leisure:'Loisirs',other:'Autre',salary:'Salaire',transfer:'Virement reçu'}},
+ rw:{loc:'en-GB',pay1:'ubwishyu',payN:'ubwishyu',balAll:'Asigaye kuri konti',thisM:'Uku kwezi',
+  natPro:"Iby'akazi",natPerso:'Ibyanjye',natAll:'Byose',natNone:'Bitarashyirwa mu cyiciro',allNat:"Iby'akazi n'ibyanjye",toSort:n=>`${n} bitarashyirwa mu cyiciro`,
+  client:'Umukiriya',amount:'Amafaranga',date:'Itariki',projPh:'urugero: PRJ-2026-014',projOpt:"Nimero y'umushinga (si ngombwa)",noProj:'Nta mushinga',savePay:'Bika ubwishyu',
+  incList:'Amafaranga yakiriwe',addEncManual:"+ Ongeramo ubwishyu n'intoki",allCli:'Abakiriya bose',allProj:'Imishinga yose',shownTot:'Igiteranyo kigaragara',noPay:'Nta mafaranga arakirwa.',delCli:'Umukiriya wasibwe',del:'Siba',cancel:'Reka',
+  newCli:'+ Umukiriya mushya',cliName:"Izina ry'umukiriya",cliNamePh:'urugero: Kivu Transit Ltd',phone:'Telefoni',accNo:'Nimero ya konti',auto:'byikora',noteL:'Icyitonderwa',notePh:'Aderesi, uwo kuvugisha…',
+  createCli:"Fungura konti y'umukiriya",clients:'Abakiriya',noCli:'Nta mukiriya uranditswe.',firstCli:'Banza wandike umukiriya',
+  depList:'Ibisohotse',addDepManual:"+ Ongeramo igisohoka n'intoki",cat:'Icyiciro',desc:'Uwishyuwe / ibisobanuro',descPh:'urugero: sitasiyo, isoko…',saveMv:'Bika',
+  allMonths:'Amezi yose',allCats:'Ibyiciro byose',noMv:'Nta bisohotse.',feeIncl:'harimo ikiguzi',
+  statsTitle:'Amezi 6 ashize',month:'Ukwezi',payments:'Ubwishyu',change:'Impinduka',inL:'Ibyinjiye',outL:'Ibisohotse',net:'Inyungu',
+  in6:'Ibyinjiye (amezi 6)',out6:'Ibisohotse (amezi 6)',net6:'Inyungu (amezi 6)',curNet:'Uku kwezi (inyungu)',outByCat:'Ibisohotse ku cyiciro (amezi 6)',incByProj:"Ubwishyu bw'abakiriya ku mushinga (amezi 6)",noPeriod:'Nta kintu muri iki gihe.',
+  initTitle:'Amafaranga yo gutangiriraho',initHelp:'Amafaranga ari kuri konti ku itariki yo gutangira. Asigaye abarwa hongerwaho ibyanditswe byose guhera kuri iyo tariki.',fromDate:'Itariki yo gutangira',saveInit:'Bika',
+  setTitle:'Igenamiterere',currency:'Ifaranga',language:'Ururimi',theme:'Isura',light:'Urumuri',dark:'Umwijima',accent:"Ibara ry'ingenzi",colors:['Umutuku','Ubururu','Icyatsi','Icunga','Ubururu-bwatsi'],
+  demoNote:'Amakuru yawe ni ibanga: ni wowe wenyine uyabona, kuri buri telefoni ufunguyeho porogaramu ukoresheje konti yawe ya Claude.',sync_loading:'Amakuru yawe ari gufunguka…',sync_offline:'Seriveri ntiboneka ubu: herekanwa kopi ibitswe kuri iyi telefoni.',sync_local:'Ntabwo uhujwe: amakuru abikwa kuri iyi telefoni gusa.',sync_err:'Impinduka zimwe ntiziraboneka. Zizoherezwa hamwe n\'impinduka ikurikira.',sync_full:'Ububiko bwuzuye: amakuru mashya ntashobora kubikwa.',eraseAll:'Siba amakuru yose',
+  tabPay:'Ibyinjiye',tabDep:'Ibisohotse',tabCli:'Abakiriya',tabStats:'Imibare',tabSet:'Igenamiterere',
+  tSaved:'Byabitswe',tBadAmt:'Amafaranga ntabwo ari yo',tCliCreated:"Konti y'umukiriya yafunguwe",tDeleted:'Byasibwe',tCliDeleted:'Umukiriya yasibwe',tErased:'Amakuru yasibwe',tInit:'Byabitswe',
+  qDelPay:'Gusiba ubu bwishyu?',qDelMv:'Gusiba iki gikorwa?',qDelCli:'Gusiba uyu mukiriya?',qDelCliN:n=>`Gusiba uyu mukiriya n'ubwishyu bwe ${n}?`,qErase:"Gusiba abakiriya bose n'ibikorwa byose?",
+  back:'← Subira ku bakiriya',rev12:'Amafaranga yinjiye mu mezi 12',byProject12:'Ku mushinga mu mezi 12',recent:'Ubwishyu buheruka',
+  tot12:"Igiteranyo cy'amezi 12",avg12:'Impuzandengo ku kwezi',nPays:'Ubwishyu (amezi 12)',vsLast:"ugereranyije n'ukwezi gushize",
+  smsTitle:'Shyiramo SMS ya Mobile Money',smsHelp:'Amafaranga yakiriwe cyangwa yakoreshejwe. Koporora SMS, uyishyire hano (ushobora gushyiramo nyinshi), hanyuma ukande Emeza. Buri SMS ishyirwa ku itariki n\'isaha yayo; ibitazwi bishobora gushyirwa mu byiciro nyuma.',smsPh:'You have received … RWF from …',smsRead:'Emeza',smsClear:'Siba',
+  smsNone:'Nta gikorwa kibonetse muri iyi nyandiko.',smsDup:'Byanditswe mbere',smsNew:'Umukiriya mushya',smsBal:'Asigaye kuri SMS',smsImport:n=>`Bika ibikorwa ${n}`,smsDone:n=>`Ibikorwa ${n} byabitswe`,gapDesc:'Ikinyuranyo gikeneye ibisobanuro',justPh:'Byari ibiki?',tGap:n=>`Ikinyuranyo cya ${n} gikeneye ibisobanuro`,tOk:'Asigaye ahuye na SMS ✓',checked:s=>`Byagenzuwe na SMS yo ku wa ${s}`,recal:'Huza amafaranga yo gutangiriraho na SMS ya mbere',infoL:'Uko bikora',gapTag:'Ikinyuranyo',catsTitle:"Ibyiciro by'ibisohotse",newCat:'Icyiciro gishya',newCatPh:'urugero: Gukoresha imodoka',addCat:'Ongeraho',tCatAdded:'Icyiciro cyongeweho',tCatExists:'Iki cyiciro gisanzwe gihari',qDelCat:n=>n?`Gusiba iki cyiciro? Ibikorwa ${n} bizajya mu Ibindi.`:'Gusiba iki cyiciro?',opsTitle:'Ibikorwa',kOut:'Igisohoka',kIn:'Icyinjiye',tabOps:'Ibikorwa',addManual:"+ Ongeramo igikorwa n'intoki",balShort:'Asigaye',inHint:"Iby'akazi: hitamo umukiriya hanyuma ukande Iby'akazi. Ibyanjye: kanda Ibyanjye.",between:(a,b)=>`hagati ya ${a} na ${b}`,upTo:b=>`kugeza ku wa ${b}`,noChecks:'Nta SMS ifite asigaye iraboneka',tRecal:'Byahinduwe',
+  cats:{gap:'Bikeneye ibisobanuro',client:"Ubwishyu bw'umukiriya",rent:'Ubukode',fuel:"Lisansi n'ingendo",supplies:'Ibikoresho',salaries:'Imishahara',telecom:'Telefoni na interineti',fees:'Ikiguzi cya banki na MoMo',tax:'Imisoro na gasutamo',food:'Ibiryo',housing:'Inzu',bills:"Amazi n'umuriro",health:'Ubuzima',school:'Ishuri',family:'Umuryango',leisure:'Imyidagaduro',other:'Ibindi',salary:'Umushahara',transfer:'Amafaranga yakiriwe'}}
+};
+T.en.auto=T.fr.auto='Auto';
+Object.assign(T.en,{"authEmail": "Email", "authPw": "Password", "signIn": "Sign in", "signUp": "Create account", "toSignUp": "No account yet? Create one", "toSignIn": "Already have an account? Sign in", "forgot": "Forgot password?", "msgConfirm": "Check your email and tap the confirmation link, then sign in here.", "msgReset": "If this email has an account, a link to choose a new password has been sent.", "msgBad": "Wrong email or password.", "msgNotConf": "Email not confirmed yet: tap the link in the email first.", "msgShort": "Password: at least 6 characters.", "msgErr": "Something went wrong. Check the connection and try again.", "msgRate": "Too many attempts: wait a few minutes.", "msgEmail": "Enter your email first.", "newPw": "New password", "savePw": "Save password", "pwSaved": "Password saved", "account": "Account", "logout": "Sign out", "demoNote": "Your data is private: only you can see it, on every phone where you sign in with your account."});
+Object.assign(T.fr,{"authEmail": "E-mail", "authPw": "Mot de passe", "signIn": "Se connecter", "signUp": "Créer le compte", "toSignUp": "Pas encore de compte ? En créer un", "toSignIn": "Déjà un compte ? Se connecter", "forgot": "Mot de passe oublié ?", "msgConfirm": "Ouvrez l'e-mail reçu et touchez le lien de confirmation, puis connectez-vous ici.", "msgReset": "Si un compte existe pour cet e-mail, un lien pour choisir un nouveau mot de passe a été envoyé.", "msgBad": "E-mail ou mot de passe incorrect.", "msgNotConf": "E-mail pas encore confirmé : touchez d'abord le lien reçu.", "msgShort": "Mot de passe : 6 caractères minimum.", "msgErr": "Un problème est survenu. Vérifiez la connexion et réessayez.", "msgRate": "Trop de tentatives : patientez quelques minutes.", "msgEmail": "Indiquez d'abord votre e-mail.", "newPw": "Nouveau mot de passe", "savePw": "Enregistrer le mot de passe", "pwSaved": "Mot de passe enregistré", "account": "Compte", "logout": "Se déconnecter", "demoNote": "Vos données sont privées : vous seul les voyez, sur chaque téléphone où vous vous connectez avec votre compte."});
+Object.assign(T.rw,{"authEmail": "Imeri", "authPw": "Ijambo ry'ibanga", "signIn": "Injira", "signUp": "Fungura konti", "toSignUp": "Nta konti ufite? Yifungure", "toSignIn": "Usanzwe ufite konti? Injira", "forgot": "Wibagiwe ijambo ry'ibanga?", "msgConfirm": "Reba imeri wakiriye ukande ku murongo wo kwemeza, hanyuma winjire hano.", "msgReset": "Niba iyi imeri ifite konti, twohereje umurongo wo guhitamo ijambo ry'ibanga rishya.", "msgBad": "Imeri cyangwa ijambo ry'ibanga si byo.", "msgNotConf": "Imeri ntiremezwa: banza ukande ku murongo wohererejwe.", "msgShort": "Ijambo ry'ibanga: nibura inyuguti 6.", "msgErr": "Habaye ikibazo. Reba interineti wongere ugerageze.", "msgRate": "Wagerageje kenshi: tegereza iminota mike.", "msgEmail": "Banza wandike imeri yawe.", "newPw": "Ijambo ry'ibanga rishya", "savePw": "Bika ijambo ry'ibanga", "pwSaved": "Ijambo ry'ibanga ryabitswe", "account": "Konti", "logout": "Sohoka", "demoNote": "Amakuru yawe ni ibanga: ni wowe wenyine uyabona, kuri buri telefoni winjiyemo ukoresheje konti yawe."});
+T.rw.auto='Byikora';
+const OUTC=['fuel','supplies','rent','telecom','fees','tax','salaries','food','housing','bills','health','school','family','leisure','other'];
+const INC=['salary','transfer','other'];
+const MRW=['Mutarama','Gashyantare','Werurwe','Mata','Gicurasi','Kamena','Nyakanga','Kanama','Nzeri','Ukwakira','Ugushyingo','Ukuboza'];
+const ACC=['#e4002b','#0057b8','#00875a','#e8590c','#00838f'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=new Date().toISOString().slice(0,10);
+
+/* ---------- state ----------
+   Each person signs in with their own account. Their data is a few JSON documents in Supabase
+   (settings, clients, one per month of transactions), readable and writable only by them (row level security).
+   This phone keeps a copy per account for a fast start and for offline use. */
+const SB_URL='https://mabgfhtqgzqxcegajopv.supabase.co',SB_KEY='sb_publishable_Y9jWZlEBdFlI25u2Uciksg_yB2zRFke';
+const SB=window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
+const CACHE='encaissements-v7';
+const navLang=(navigator.language||'en').slice(0,2);
+const blank=()=>({dev:'FRW',lang:['fr','rw'].includes(navLang)?navLang:'en',clients:[],enc:[],mv:[],checks:[],acct:{init:0,date:''}});
+let st=blank(),dirty=false;
+try{const p=JSON.parse(localStorage.getItem(CACHE+':prefs'));if(p&&p.lang)st.lang=p.lang;if(p&&p.theme)st.theme=p.theme;if(p&&p.acc)st.acc=p.acc}catch(e){}
+function normalize(){
+  if(!T[st.lang])st.lang='en';
+  ['clients','enc','mv','checks'].forEach(k=>{if(!Array.isArray(st[k]))st[k]=[]});
+  if(!st.acct)st.acct={init:0,date:''};
+  if(!['auto','light','dark'].includes(st.theme))st.theme='auto';
+  if(!ACC.includes(st.acc))st.acc=ACC[0];
+  if(!['all','pro','perso'].includes(st.snat))st.snat='all';
+  if(!Array.isArray(st.outCats))st.outCats=OUTC.slice();if(!st.outCats.includes('other'))st.outCats.push('other');
+  if(!st.catNames||typeof st.catNames!=='object')st.catNames={};
+  if(!st.dev)st.dev='FRW';
+}
+normalize();
+let UID=null,EMAIL='',synced=false,lastW={},chain=Promise.resolve(),syncT=null,gen=0,deferred=false,chan=null,parts={s:null,c:null,m:{}};
+function localSave(){
+  try{localStorage.setItem(CACHE+':prefs',JSON.stringify({lang:st.lang,theme:st.theme,acc:st.acc}))}catch(e){}
+  if(UID)try{localStorage.setItem(CACHE+':'+UID,JSON.stringify({dirty,st}))}catch(e){}
+}
+function buildDocs(){
+  const docs={};
+  docs['settings']={dev:st.dev,lang:st.lang,theme:st.theme,acc:st.acc,snat:st.snat,outCats:st.outCats,catNames:st.catNames};
+  docs['clients']={list:st.clients};
+  const months={};
+  const put=(k,f,x)=>{(months[k]=months[k]||{mv:[],enc:[],checks:[]})[f].push(x)};
+  st.mv.filter(m=>!m.gap).forEach(m=>put(m.date.slice(0,7),'mv',m));
+  st.enc.forEach(e=>put(e.date.slice(0,7),'enc',e));
+  st.checks.forEach(c=>put(c.date.slice(0,7),'checks',c));
+  Object.keys(lastW).filter(p=>p.startsWith('m:')).forEach(p=>{const k=p.slice(2);if(!months[k])months[k]={mv:[],enc:[],checks:[]}});
+  Object.entries(months).forEach(([k,v])=>{docs['m:'+k]=v});
+  return docs;
+}
+function syncNow(){
+  if(!SB||!UID||!synced)return;
+  const g=gen,uid=UID;
+  chain=chain.then(async()=>{
+    const rows=[],js={};
+    for(const [path,body] of Object.entries(buildDocs())){const j=JSON.stringify(body);if(lastW[path]!==j){rows.push({user_id:uid,path,body});js[path]=j}}
+    let ok=true;
+    if(rows.length){
+      const {error}=await SB.from('user_docs').upsert(rows,{onConflict:'user_id,path'});
+      if(error)ok=false;else Object.assign(lastW,js);
+    }
+    if(uid!==UID)return;
+    setSync(ok?'ok':'err');
+    if(ok&&g===gen){dirty=false;localSave();if(deferred){deferred=false;apply()}}
+  });
+}
+function save(){dirty=true;gen++;localSave();clearTimeout(syncT);syncT=setTimeout(syncNow,300)}
+function setSync(k){const el=$('sync');if(!el)return;el.dataset.k=k;const t=k==='ok'?'':L()['sync_'+k]||'';el.textContent=t;el.hidden=!t}
+/* rebuild the in-memory book from what the server holds */
+function apply(){
+  if(synced&&dirty){deferred=true;return}
+  const local=!synced&&dirty?{mv:st.mv.filter(m=>!m.gap),enc:st.enc,checks:st.checks,clients:st.clients}:null;
+  if(parts.s&&!local){const x=parts.s;['dev','lang','theme','acc','snat','outCats','catNames'].forEach(k=>{if(x[k]!==undefined)st[k]=JSON.parse(JSON.stringify(x[k]))})}
+  st.clients=parts.c&&Array.isArray(parts.c.list)?JSON.parse(JSON.stringify(parts.c.list)):[];
+  st.mv=[];st.enc=[];st.checks=[];
+  Object.keys(parts.m).sort().forEach(k=>{const b=parts.m[k]||{};
+    (b.mv||[]).forEach(x=>st.mv.push({...x}));(b.enc||[]).forEach(x=>st.enc.push({...x}));(b.checks||[]).forEach(x=>st.checks.push({...x}))});
+  if(local){
+    const merge=(arr,loc,key)=>{const have=new Set(arr.map(key));loc.forEach(x=>{if(!have.has(key(x)))arr.push(x)})};
+    merge(st.mv,local.mv,x=>x.id);merge(st.enc,local.enc,x=>x.id);merge(st.checks,local.checks,x=>x.key+'|'+x.ref);merge(st.clients,local.clients,x=>x.id);
+  }
+  normalize();reconcile();
+  lastW={};const docs=buildDocs();
+  if(parts.s)lastW['settings']=JSON.stringify(docs['settings']);
+  if(parts.c)lastW['clients']=JSON.stringify(docs['clients']);
+  Object.keys(parts.m).forEach(k=>{const p='m:'+k;if(docs[p])lastW[p]=JSON.stringify(docs[p])});
+  synced=true;localSave();applyLang();setSync('ok');
+  if(local)save();
+}
+function takeRow(r){
+  if(!r||!r.path)return;
+  if(r.path==='settings')parts.s=r.body;else if(r.path==='clients')parts.c=r.body;else if(r.path.startsWith('m:'))parts.m[r.path.slice(2)]=r.body;
+}
+async function fetchAll(){
+  if(!SB||!UID)return;
+  const uid=UID;
+  const {data,error}=await SB.from('user_docs').select('path,body');
+  if(uid!==UID)return;
+  if(error){setSync(synced?'err':'offline');return}
+  parts={s:null,c:null,m:{}};(data||[]).forEach(takeRow);apply();
+}
+function connect(){
+  setSync('loading');
+  fetchAll();
+  if(chan)SB.removeChannel(chan);
+  chan=SB.channel('docs-'+UID).on('postgres_changes',{event:'*',schema:'public',table:'user_docs',filter:'user_id=eq.'+UID},p=>{if(p.new&&p.new.path){takeRow(p.new);apply()}}).subscribe();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&UID&&synced&&!dirty)fetchAll()});
+
+/* ---------- helpers ---------- */
+const L=()=>T[st.lang];
+const fmt=n=>new Intl.NumberFormat(L().loc,{maximumFractionDigits:2}).format(n);
+const fmtS=n=>(n<0?'−':'')+fmt(Math.abs(n));
+const mIdx=k=>+k.slice(5,7)-1;
+const lblLong=k=>st.lang==='rw'?MRW[mIdx(k)]+' '+k.slice(0,4):new Date(k+'-15T12:00').toLocaleDateString(L().loc,{month:'long',year:'numeric'});
+const lbl=k=>st.lang==='rw'?MRW[mIdx(k)].slice(0,3):new Date(k+'-15T12:00').toLocaleDateString(L().loc,{month:'short'}).replace('.','');
+const narrow=k=>st.lang==='rw'?MRW[mIdx(k)][0]:new Date(k+'-15T12:00').toLocaleDateString(L().loc,{month:'narrow'});
+const fdate=d=>st.lang==='rw'?(+d.slice(8,10))+' '+MRW[mIdx(d)].slice(0,3)+' '+d.slice(0,4):new Date(d+'T12:00').toLocaleDateString(L().loc,{day:'numeric',month:'short',year:'numeric'});
+const cliById=id=>st.clients.find(c=>c.id===id);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const plural=n=>n+' '+(n>1?L().payN:L().pay1);
+const catName=c=>(st.catNames&&st.catNames[c])||L().cats[c]||c;
+const outCats=()=>st.outCats;
+const natName=n=>n==='pro'?L().natPro:n==='perso'?L().natPerso:L().natNone;
+const pct=(a,b)=>b?Math.round((a-b)/b*1000)/10:null;
+const chip=v=>v==null?'—':`<i class="${v>=0?'up':'dn'}">${v>=0?'▲ +':'▼ '}${fmt(v)} %</i>`;
+const norm=t=>String(t||'').toUpperCase().replace(/\s+/g,' ').trim();
+function monthsBack(n){
+  const k=today.slice(0,7),y=+k.slice(0,4),m=+k.slice(5,7)-1,out=[];
+  for(let i=n-1;i>=0;i--){const d=new Date(y,m-i,15,12);out.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
+  return out;
+}
+/* all movements of the single account */
+function moves(){
+  return st.mv.concat(st.enc.map(e=>({id:e.id,ref:e.ref,kind:'in',nat:'pro',cat:'client',mnt:e.mnt,date:e.date,time:e.time,proj:e.proj,cli:e.cli})));
+}
+const mkey=x=>x.date+' '+(x.time||'00:00');
+const balanceAt=key=>moves().filter(x=>x.date>=st.acct.date&&(!key||mkey(x)<=key)).reduce((s,x)=>s+(x.kind==='in'?x.mnt:-x.mnt),st.acct.init);
+const balance=()=>balanceAt(null);
+/* SMS balances are checkpoints: wherever the app disagrees with an SMS, a "gap to justify" line fills the difference.
+   Gaps nobody has touched yet are recomputed each time, so pasting a missed SMS later makes its gap shrink or vanish. */
+function reconcile(){
+  const keep={};
+  st.mv=st.mv.filter(m=>!m.gap);
+  /* no opening balance to set by hand: the first SMS balance anchors the account */
+  const first=st.checks.slice().sort((a,b)=>a.key.localeCompare(b.key))[0];
+  st.acct={init:0,date:''};
+  if(first)st.acct.init=Math.round(first.bal-balanceAt(first.key));
+  const made=[];let prev=null;
+  st.checks.slice().sort((a,b)=>a.key.localeCompare(b.key)).forEach(c=>{
+    if(c.date<st.acct.date){prev=c;return}
+    const d=Math.round(c.bal-balanceAt(c.key));
+    if(Math.abs(d)>=1){
+      const kind=d>0?'in':'out',k=keep[c.key+'|'+kind]||{};
+      const g={id:'g'+uid(),gap:true,ckey:c.key,from:prev?prev.key:'',nat:null,kind,cat:'gap',mnt:Math.abs(d),date:c.date,time:c.time,desc:'',proj:'',ref:''};
+      st.mv.push(g);made.push(g);
+    }
+    prev=c;
+  });
+  return made;
+}
+const gapSpan=x=>{const to=fdt(x);if(!x.from)return L().upTo(to);const f={date:x.from.slice(0,10),time:x.from.slice(11)};return L().between(fdt(f),to)};
+const fdt=x=>fdate(x.date)+(x.time?' '+x.time.slice(0,5):'');
+const lastCheck=()=>st.checks.slice().sort((a,b)=>b.key.localeCompare(a.key))[0];
+const todoCount=()=>st.mv.filter(m=>!m.nat&&!m.gap).length;
+/* remember how a payee was classified last time */
+function learned(desc){
+  const n=norm(desc);if(!n)return null;
+  const m=st.mv.filter(x=>x.nat&&norm(x.desc)===n).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  return m?{nat:m.nat,cat:m.cat}:null;
+}
+
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2000)}
+let pending=null;
+function ask(t,fn){$('dlgTxt').textContent=t;pending=fn;$('dlg').classList.add('show')}
+$('dlgNo').onclick=()=>{$('dlg').classList.remove('show');pending=null};
+$('dlgYes').onclick=()=>{$('dlg').classList.remove('show');pending&&pending();pending=null};
+
+/* ---------- views ---------- */
+let view='ops',openCli=null,selM=null,oKind='out',oNat='pro';
+function show(v){
+  view=v;
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  const nv=v==='fiche'?'cli':v;
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.v===nv));
+  $('smsBox').style.display=v==='ops'?'':'none';
+  document.querySelector('header').style.display=(v==='stat'||v==='cli'||v==='fiche')?'none':'';
+  window.scrollTo(0,0);
+}
+
+function render(){
+  const l=L(),dev=esc(st.dev);
+  $('dev').value=st.dev;
+  const bal=balance(),cm=today.slice(0,7);
+  const mm=moves().filter(x=>x.date.slice(0,7)===cm);
+  const s=(k,n)=>mm.filter(x=>x.kind===k&&(n===undefined||x.nat===n)).reduce((a,x)=>a+x.mnt,0);
+  $('ttl').textContent=l.balAll;
+  $('total').innerHTML=`${fmtS(bal)}<small>${dev}</small>`;$('total').classList.toggle('neg',bal<0);
+  const td=todoCount();
+  $('totsub').innerHTML=`${esc(l.thisM)}${st.lang==='fr'?' :':':'} <b class="up">+${fmt(s('in'))}</b> · <b class="dn">−${fmt(s('out'))}</b> ${dev}<br>${esc(l.outL)}${st.lang==='fr'?' :':':'} ${esc(l.natPro)} <b>${fmt(s('out','pro'))}</b> · ${esc(l.natPerso)} <b>${fmt(s('out','perso'))}</b>${td?` · <b style="color:var(--warn)">${esc(l.toSort(td))}</b>`:''}`;
+  const lc=lastCheck();
+  if(lc)$('totsub').innerHTML+=`<br>${esc(l.checked(fdt(lc)))}${Math.round(balanceAt(lc.key))===Math.round(lc.bal)?' ✓':''}`;
+  $('todoCnt').hidden=!td;$('todoCnt').textContent=td;
+  renderOps();renderClients();renderStats();renderSettings();
+  if(openCli)renderFiche();
+}
+const natSeg=(id,nat,attr)=>`<span class="ns"><button class="${nat==='pro'?'on':''}" data-${attr}="pro" data-id="${esc(id)}">${esc(L().natPro)}</button><button class="${nat==='perso'?'on':''}" data-${attr}="perso" data-id="${esc(id)}">${esc(L().natPerso)}</button></span>`;
+
+function renderOps(){
+  const l=L(),dev=esc(st.dev);
+  // running balance, oldest first
+  const all=moves().slice().sort((a,b)=>mkey(a).localeCompare(mkey(b)));
+  const after={};let b=st.acct.init;
+  all.forEach(x=>{if(x.date>=st.acct.date){b+=x.kind==='in'?x.mnt:-x.mnt;after[x.id]=b}});
+  const list=all.slice().reverse();
+  $('opsList').innerHTML=list.length?list.map(x=>{
+    const isEnc=x.cat==='client'&&!x.gap,c=isEnc?cliById(x.cli):null;
+    const name=isEnc?(c?c.nom:l.delCli):(x.desc||(x.gap?l.gapDesc:catName(x.cat)));
+    const tags=x.gap?`<span class="tag w">${esc(l.gapTag)}</span>`:(!x.nat?`<span class="tag w">${esc(l.natNone)}</span>`:`<span class="tag">${esc(natName(x.nat))}</span>`)
+      +(isEnc?`<span class="tag c">${esc(x.proj||catName('client'))}</span>`:catSel(x));
+    return `<li class="it${!x.nat?' todo':''}${newIds.has(x.id)?' new':''}">
+    <b>${esc(name)}</b><span class="amt${x.kind==='in'?' in':''}">${x.kind==='in'?'+':'−'}${fmt(x.mnt)} ${dev}</span>
+    <span class="meta">${tags}${esc(x.gap?gapSpan(x):fdt(x))}${x.fee?' · '+esc(l.feeIncl)+' '+fmt(x.fee):''}${x.ref?' · FT '+esc(x.ref):''}</span>
+    <span class="meta" style="text-align:right;white-space:nowrap">${after[x.id]!=null?esc(l.balShort)+' '+fmtS(after[x.id]):''}</span>
+    ${x.gap?'':(isEnc?natSeg(x.id,'pro','encnat'):natSeg(x.id,x.nat,'setnat'))+'<span></span>'+(!x.nat?todoFix(x):'')}</li>`}).join(''):`<li class="empty">${esc(l.noMv)}</li>`;
+  // manual form
+  document.querySelectorAll('[data-okind]').forEach(b=>b.classList.toggle('on',b.dataset.okind===oKind));
+  document.querySelectorAll('[data-onat]').forEach(b=>b.classList.toggle('on',b.dataset.onat===oNat));
+  const isCli=oKind==='in'&&oNat==='pro';
+  $('oCliL').style.display=$('oProjL').style.display=isCli?'':'none';$('oCatL').style.display=isCli?'none':'';
+  const kc=$('oCli').value;$('oCli').innerHTML=st.clients.length?st.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join(''):`<option value="">${esc(l.firstCli)}</option>`;if(cliById(kc))$('oCli').value=kc;
+  const cs=oKind==='in'?INC:outCats(),cc=$('oCatSel').value;$('oCatSel').innerHTML=cs.map(c=>`<option value="${c}">${esc(catName(c))}</option>`).join('');$('oCatSel').value=cs.includes(cc)?cc:cs[0];
+}
+
+function catSel(x){
+  const cs=x.kind==='in'?INC:outCats(),opts=(x.cat==='gap'?['gap']:[]).concat(cs.includes(x.cat)||x.cat==='gap'?[]:[x.cat]).concat(cs);
+  return `<select class="catsel" data-gcat="${esc(x.id)}" aria-label="${esc(L().cat)}">${opts.map(c=>`<option value="${c}"${x.cat===c?' selected':''}>${esc(catName(c))}</option>`).join('')}</select>`;
+}
+function todoFix(x){
+  const l=L();
+  if(x.gap)return gapFix(x);
+  if(x.kind==='in'){
+    const opts=st.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join('');
+    return `<div class="gapfix"><select data-icli="${esc(x.id)}" aria-label="${esc(l.client)}">${x.desc?`<option value="__new">+ ${esc(l.smsNew)} : ${esc(x.desc)}</option>`:''}${opts}</select><input data-iproj="${esc(x.id)}" placeholder="${esc(l.projOpt)}" autocapitalize="characters"></div><span class="meta" style="grid-column:1/-1">${esc(l.inHint)}</span>`;
+  }
+  return '';
+}
+function gapFix(x){
+  return `<div class="gapfix" style="grid-template-columns:minmax(0,1fr)"><input data-gdesc="${esc(x.id)}" value="${esc(x.desc||'')}" placeholder="${esc(L().justPh)}"></div>`;
+}
+function renderClients(){
+  const l=L(),dev=esc(st.dev);
+  $('cliList').innerHTML=st.clients.length?st.clients.map(c=>{const t=st.enc.filter(e=>e.cli===c.id).reduce((s,e)=>s+e.mnt,0);return `<li class="it">
+    <button class="open" data-open-cli="${esc(c.id)}">${esc(c.nom)} ›</button><span class="amt">${fmt(t)} ${dev}</span>
+    <span class="meta">${esc([c.num,c.tel,c.note].filter(Boolean).join(' · '))}</span>
+    ${t?'':`<button class="del" data-del-cli="${esc(c.id)}">${esc(l.del)}</button>`}</li>`}).join(''):`<li class="empty">${esc(l.noCli)}</li>`;
+}
+
+function renderStats(){
+  const l=L(),dev=esc(st.dev),sn=st.snat,months=monthsBack(6),curKey=months[5];
+  $('v-stat').querySelector('h2').textContent=l.statsTitle+' · '+st.dev;
+  document.querySelectorAll('[data-snat]').forEach(b=>b.classList.toggle('on',b.dataset.snat===sn));
+  const mv=moves().filter(m=>sn==='all'||m.nat===sn);
+  const data=months.map(k=>{const x=mv.filter(m=>m.date.slice(0,7)===k);const i=x.filter(m=>m.kind==='in').reduce((s,m)=>s+m.mnt,0),o=x.filter(m=>m.kind==='out').reduce((s,m)=>s+m.mnt,0);return{k,i,o,n:i-o}});
+  const max=Math.max(1,...data.map(x=>Math.max(x.i,x.o)));
+  const to=data.reduce((s,x)=>s+x.o,0);
+  $('bars').innerHTML=data.slice().reverse().map(x=>`<div class="cr">
+    <span class="lb">${esc(lbl(x.k))}</span>
+    <span class="tk"><i style="width:${(x.i/max*100).toFixed(1)}%"></i><i class="o" style="width:${(x.o/max*100).toFixed(1)}%"></i></span>
+    <span class="v"><b class="up">+${fmt(x.i)}</b><br>−${fmt(x.o)} <b class="${x.n<0?'dn':''}">= ${fmtS(x.n)}</b></span></div>`).join('');
+  const in6=mv.filter(m=>months.includes(m.date.slice(0,7)));
+  const byC={};in6.filter(m=>m.kind==='out').forEach(m=>byC[m.cat]=(byC[m.cat]||0)+m.mnt);
+  const cr=Object.entries(byC).sort((a,b)=>b[1]-a[1]),cmax=Math.max(1,...cr.map(c=>c[1]));
+  $('cBars').innerHTML=cr.length?cr.map(([c,v])=>`<div class="cr w"><span class="lb">${esc(catName(c))}</span><span class="tk"><i class="o" style="width:${(v/cmax*100).toFixed(1)}%"></i></span><span class="v"><b>${fmt(v)}</b><span class="p">${Math.round(v/to*100)}%</span></span></div>`).join(''):`<p class="empty">${esc(l.noPeriod)}</p>`;
+  $('pWrap').style.display=sn==='perso'?'none':'';
+  const byP={};st.enc.filter(e=>months.includes(e.date.slice(0,7))).forEach(e=>{const p=e.proj||'';byP[p]=(byP[p]||0)+e.mnt});
+  const pr=Object.entries(byP).sort((a,b)=>b[1]-a[1]),pm=Math.max(1,...pr.map(p=>p[1]));
+  $('pBars').innerHTML=pr.length?pr.map(([p,v])=>`<div class="cr w"><span class="lb">${esc(p||l.noProj)}</span><span class="tk"><i style="width:${(v/pm*100).toFixed(1)}%"></i></span><span class="v"><b>${fmt(v)}</b></span></div>`).join(''):`<p class="empty">${esc(l.noPeriod)}</p>`;
+}
+
+function renderSettings(){
+  const l=L();
+  $('catList').innerHTML=outCats().map(c=>{const n=st.mv.filter(m=>m.cat===c).length;return `<li class="it"><b>${esc(catName(c))}</b><span class="meta">${n}</span>
+    ${c==='other'?'<span></span>':`<button class="del" data-delcat="${esc(c)}">${esc(l.del)}</button>`}</li>`}).join('');
+}
+
+function renderFiche(){
+  const l=L(),dev=esc(st.dev),c=cliById(openCli);
+  if(!c){openCli=null;show('cli');return}
+  const months=monthsBack(12),curKey=months[11];
+  if(!months.includes(selM))selM=curKey;
+  const es=st.enc.filter(e=>e.cli===c.id);
+  const data=months.map(k=>{const x=es.filter(e=>e.date.slice(0,7)===k);return{k,n:x.length,t:x.reduce((s,e)=>s+e.mnt,0)}});
+  const tot=data.reduce((s,x)=>s+x.t,0),n=data.reduce((s,x)=>s+x.n,0),max=Math.max(1,...data.map(x=>x.t));
+  $('fHead').innerHTML=`<h2>${esc(c.nom)}</h2><div class="meta">${esc([c.num,c.tel,c.note].filter(Boolean).join(' · '))}</div>`;
+  $('fKpis').innerHTML=`
+    <div class="kpi"><span>${esc(l.tot12)}</span><b>${fmt(tot)}</b><span>${dev}</span></div>
+    <div class="kpi"><span>${esc(l.avg12)}</span><b>${fmt(Math.round(tot/12))}</b><span>${dev}</span></div>
+    <div class="kpi"><span>${esc(l.thisM)}</span><b>${fmt(data[11].t)}</b>${chip(pct(data[11].t,data[10].t))}</div>
+    <div class="kpi"><span>${esc(l.nPays)}</span><b>${n}</b></div>`;
+  $('fCols').innerHTML=data.map(x=>`<button class="col${x.k===selM?' sel':''}" data-m="${esc(x.k)}" aria-label="${esc(lblLong(x.k))}: ${fmt(x.t)} ${dev}"><i style="height:${(x.t/max*100).toFixed(1)}%"></i></button>`).join('');
+  $('fColx').innerHTML=data.map(x=>`<span class="${x.k===selM?'sel':''}">${esc(narrow(x.k))}</span>`).join('');
+  const si=months.indexOf(selM),s=data[si];
+  $('fRead').innerHTML=`${esc(lblLong(s.k))}${st.lang==='fr'?' :':':'} <b>${fmt(s.t)} ${dev}</b> · ${esc(plural(s.n))}${si>0?' · '+chip(pct(s.t,data[si-1].t))+' '+esc(l.vsLast):''}`;
+  $('fBody').innerHTML=data.slice().reverse().map((x,i,a)=>`<tr><td>${esc(lblLong(x.k))}</td><td>${x.n}</td><td>${fmt(x.t)}</td><td>${chip(a[i+1]?pct(x.t,a[i+1].t):null)}</td></tr>`).join('');
+  const byP={};es.filter(e=>months.includes(e.date.slice(0,7))).forEach(e=>{const p=e.proj||'';byP[p]=(byP[p]||0)+e.mnt});
+  const pr=Object.entries(byP).sort((a,b)=>b[1]-a[1]),pm=Math.max(1,...pr.map(p=>p[1]));
+  $('fProj').innerHTML=pr.length?pr.map(([p,v])=>`<div class="bar one"><span class="lb">${esc(p||l.noProj)}</span><div class="tr"><div class="fl" style="width:${(v/pm*100).toFixed(1)}%"></div></div><span class="vl"><b>${fmt(v)}</b> ${dev}</span></div>`).join(''):`<p class="empty">${esc(l.noPeriod)}</p>`;
+  const rec=es.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+  $('fRecent').innerHTML=rec.length?rec.map(e=>`<li class="it"><span class="meta">${e.proj?`<span class="tag">${esc(e.proj)}</span>`:''}${esc(fdate(e.date))}</span><span class="amt">${fmt(e.mnt)} ${dev}</span></li>`).join(''):`<li class="empty">${esc(l.noPay)}</li>`;
+}
+
+/* ---------- SMS ---------- */
+
+const num=s=>Math.round(parseFloat(String(s).replace(/[\s,]/g,'')))||0;
+function parseSms(txt){
+  const chunks=txt.split(/\n\s*\n|(?=you have received)|(?=you have (?:paid|sent|transferred))|(?=y'ello)|(?=\*16\d\*)/i).map(x=>x.trim()).filter(x=>/\d/.test(x));
+  return chunks.map(x=>{
+    const isIn=/received|credited/i.test(x);
+    const isOut=!isIn&&/paid|payment|sent|transferred|withdrawn|withdrew|debited|purchase|transaction of|cash ?out/i.test(x);
+    if(!isIn&&!isOut)return null;
+    const am=x.match(/([\d][\d,.\s]*?)\s*(?:RWF|FRW)\b/i);
+    const fe=x.match(/fee\s*(?:was|of|is|:)?\s*([\d][\d,.]*)/i);
+    const ba=x.match(/balance\s*(?:is|was|:)?\s*([\d][\d,.]*)/i);
+    const who=isIn?x.match(/from\s+(.+?)\s*(?:\(([^)]*)\)|\s+at\s+\d{4}|[.,]|$)/i):x.match(/\bto\s+(.+?)\s*(?:\(([^)]*)\)|\s+at\s+\d{4}|[.,]|$)/i);
+    const dt=x.match(/(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/);
+    const ft=x.match(/(?:FT\s*Id|Financial\s+Transaction\s+Id|Transaction\s+Id|TxId)\s*:?\s*(\d+)/i);
+    return{kind:isIn?'in':'out',mnt:am?num(am[1]):0,fee:isIn?0:(fe?num(fe[1]):0),bal:ba?num(ba[1]):null,nom:who?who[1].replace(/\s+/g,' ').trim():'',masq:who&&who[2]?who[2].trim():'',
+      date:dt?dt[1]:today,time:dt&&dt[2]||'',ref:ft?ft[1]:''};
+  }).filter(p=>p&&p.mnt>0);
+}
+const matchCli=p=>p.nom?st.clients.find(c=>norm(c.nom)===norm(p.nom))||st.clients.find(c=>p.masq&&c.sms===p.masq):null;
+function guessCat(n){
+  if(/engen|station|fuel|essence|merez|petrol|kobil|total\b|sp\b/i.test(n))return 'fuel';
+  if(/mtn|airtel|internet|canal|startimes/i.test(n))return 'telecom';
+  if(/reg\b|wasac|cash ?power|electric/i.test(n))return 'bills';
+  if(/pharma|clinic|hospital|h[oô]pital/i.test(n))return 'health';
+  if(/rra|revenue|douane|customs/i.test(n))return 'tax';
+  if(/simba|supermarket|march[eé]|market|alimentation/i.test(n))return 'food';
+  return 'other';
+}
+/* Validating stores every SMS right away, in time order. Whatever is not known yet stays "to sort" and can be justified later. */
+let newIds=new Set();
+const known=ref=>!!ref&&(st.enc.some(e=>e.ref===ref)||st.mv.some(m=>m.ref===ref));
+function importSms(){
+  const ps=parseSms($('smsTxt').value),l=L();
+  if(!ps.length){toast(l.smsNone);return}
+  const seen=new Set();let dup=0;newIds=new Set();
+  ps.forEach(p=>{
+    if(p.bal!=null&&!st.checks.some(c=>p.ref&&c.ref===p.ref)){const t=p.time||'00:00';st.checks.push({key:p.date+' '+t,date:p.date,time:t,bal:p.bal,ref:p.ref})}
+    if(known(p.ref)||(p.ref&&seen.has(p.ref))){dup++;return}
+    if(p.ref)seen.add(p.ref);
+    const id=uid(),lr=learned(p.nom);newIds.add(id);
+    if(p.kind==='in'){
+      const m=matchCli(p);
+      if(m)st.enc.push({id,cli:m.id,mnt:p.mnt,date:p.date,time:p.time,proj:'',ref:p.ref,src:'sms'});
+      else st.mv.push({id,nat:lr&&lr.nat==='perso'?'perso':null,kind:'in',cat:lr&&INC.includes(lr.cat)?lr.cat:'transfer',mnt:p.mnt,fee:0,date:p.date,time:p.time,desc:p.nom,masq:p.masq,proj:'',ref:p.ref,src:'sms'});
+    }else st.mv.push({id,nat:lr?lr.nat:null,kind:'out',cat:lr&&outCats().includes(lr.cat)?lr.cat:(outCats().includes(guessCat(p.nom))?guessCat(p.nom):'other'),mnt:p.mnt+p.fee,fee:p.fee,date:p.date,time:p.time,desc:p.nom,proj:'',ref:p.ref,src:'sms'});
+  });
+  const gaps=reconcile();save();
+  const gs=gaps.reduce((a,g)=>a+(g.kind==='in'?g.mnt:-g.mnt),0),td=todoCount();
+  const parts=[l.smsDone(newIds.size)];
+  if(dup)parts.push(dup+' '+l.smsDup.toLowerCase());
+  if(td)parts.push(l.toSort(td));
+  parts.push(gaps.length?l.tGap(fmtS(gs)+' '+st.dev):(st.checks.length?l.tOk:''));
+  toast(parts.filter(Boolean).join(' · '));
+  $('smsTxt').value='';
+  // show the new lines where they belong
+  render();show('ops');
+  const el=document.querySelector('.it.new');if(el&&el.scrollIntoView)el.scrollIntoView({block:'center'});
+  setTimeout(()=>{newIds=new Set()},3000);
+}
+$('smsRead').onclick=importSms;
+$('smsInfo').addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();const h=$('smsHelp'),o=h.hidden;h.hidden=!o;$('smsInfo').setAttribute('aria-expanded',String(o));if(!$('smsBox').open)$('smsBox').open=true});
+$('smsClear').onclick=()=>{$('smsTxt').value=''};
+/* ---------- language & theme ---------- */
+const root=document.documentElement,origTheme=root.getAttribute('data-theme');
+function applyTheme(){
+  if(st.theme==='auto'){origTheme?root.setAttribute('data-theme',origTheme):root.removeAttribute('data-theme')}
+  else root.setAttribute('data-theme',st.theme);
+  root.style.setProperty('--red',st.acc);
+  document.querySelectorAll('[data-th]').forEach(b=>b.classList.toggle('on',b.dataset.th===st.theme));
+  const l=L();
+  $('sw').innerHTML=ACC.map((c,i)=>`<button class="${c===st.acc?'on':''}" data-acc="${c}" style="background:${c}" aria-label="${esc(l.colors[i])}" title="${esc(l.colors[i])}"></button>`).join('');
+}
+function setTheme(v){st.theme=v;save();applyTheme()}
+function applyLang(){
+  const l=L();
+  root.lang=st.lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=l[e.dataset.t]);
+  document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=l[e.dataset.ph]);
+  document.querySelectorAll('[data-lang]').forEach(b=>b.classList.toggle('on',b.dataset.lang===st.lang));
+  $('langSel').value=st.lang;
+  $('smsInfo').setAttribute('aria-label',l.infoL);$('smsInfo').title=l.infoL;
+  render();applyTheme();
+  const sk=$('sync').dataset.k;if(sk)setSync(sk);
+  authTexts();
+}
+function setLang(v){if(!T[v])return;st.lang=v;save();applyLang()}
+
+/* ---------- events ---------- */
+$('oDate').value=today;
+$('fOps').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const mnt=parseFloat($('oMnt').value),date=$('oDate').value||today,desc=$('oDesc').value.trim();
+  if(!(mnt>0)){toast(L().tBadAmt);return}
+  if(oKind==='in'&&oNat==='pro'){
+    const cli=$('oCli').value;if(!cli){toast(L().firstCli);return}
+    st.enc.push({id:uid(),cli,mnt,date,proj:$('oProj').value.trim().toUpperCase()});
+  }else st.mv.push({id:uid(),nat:oNat,kind:oKind,cat:$('oCatSel').value,mnt,date,desc,proj:''});
+  reconcile();save();$('oMnt').value='';$('oDesc').value='';$('oProj').value='';render();toast(L().tSaved);
+});
+$('fCliForm').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const nom=$('cNom').value.trim();if(!nom)return;
+  const num=$('cNum').value.trim()||'CL-'+String(st.clients.length+1).padStart(3,'0');
+  const c={id:uid(),num,nom,tel:$('cTel').value.trim(),note:$('cNote').value.trim()};
+  st.clients.push(c);save();
+  ['cNom','cTel','cNum','cNote'].forEach(i=>$(i).value='');
+  render();$('oCli').value=c.id;toast(L().tCliCreated);
+});
+document.addEventListener('click',ev=>{
+  const g=s=>ev.target.closest(s);
+  const en=g('[data-encnat]'),lb=g('[data-lang]'),th=g('[data-th]'),ac=g('[data-acc]'),ok=g('[data-okind]'),onb=g('[data-onat]'),sn=g('[data-snat]'),setn=g('[data-setnat]');
+  const dc=g('[data-del-cli]'),oc=g('[data-open-cli]'),cm=g('[data-m]'),nb=g('#nav button');
+  if(lb)setLang(lb.dataset.lang);
+  if(th)setTheme(th.dataset.th);
+  if(ac){st.acc=ac.dataset.acc;save();applyTheme()}
+  if(ok){oKind=ok.dataset.okind;renderOps()}
+  if(onb){oNat=onb.dataset.onat;renderOps()}
+  if(sn){st.snat=sn.dataset.snat;save();renderStats()}
+  if(setn){const m=st.mv.find(x=>x.id===setn.dataset.id),v=setn.dataset.setnat;
+    if(m){
+      if(m.kind==='in'&&v==='pro'&&!m.gap&&!(m.cli&&cliById(m.cli))){
+        const sel=document.querySelector(`[data-icli="${m.id}"]`),pj=document.querySelector(`[data-iproj="${m.id}"]`);
+        let cli=sel?sel.value:'';
+        if(!cli||cli==='__new'){const ex=st.clients.find(c=>norm(c.nom)===norm(m.desc));if(ex)cli=ex.id;else{const c={id:uid(),num:'CL-'+String(st.clients.length+1).padStart(3,'0'),nom:m.desc||'?',tel:'',note:m.masq?'Mobile Money '+m.masq:'',sms:m.masq};st.clients.push(c);cli=c.id}}
+        m.cli=cli;m.proj=pj?pj.value.trim().toUpperCase():'';
+      }
+      if(m.kind==='in'&&v==='pro'&&m.cli&&cliById(m.cli)){st.mv=st.mv.filter(x=>x!==m);st.enc.push({id:m.id,cli:m.cli,mnt:m.mnt,date:m.date,time:m.time,proj:m.proj||'',ref:m.ref,src:m.src})}
+      else{m.nat=v;if(m.gap){m.just=true;if(m.cat==='gap')m.cat='other'}}
+      save();render()}}
+  if(en&&en.dataset.encnat==='perso'){const e=st.enc.find(x=>x.id===en.dataset.id);
+    if(e){st.enc=st.enc.filter(x=>x!==e);st.mv.push({id:e.id,nat:'perso',kind:'in',cat:'transfer',mnt:e.mnt,date:e.date,time:e.time,desc:(cliById(e.cli)||{}).nom||'',cli:e.cli,proj:e.proj,ref:e.ref,src:e.src});save();render()}}
+  if(nb){openCli=null;show(nb.dataset.v)}
+  if(oc){openCli=oc.dataset.openCli;selM=null;renderFiche();show('fiche')}
+  if(cm){selM=cm.dataset.m;renderFiche()}
+  if(dc){const id=dc.dataset.delCli,n=st.enc.filter(e=>e.cli===id).length;
+    ask(n?L().qDelCliN(n):L().qDelCli,()=>{st.clients=st.clients.filter(c=>c.id!==id);st.enc=st.enc.filter(e=>e.cli!==id);save();render();toast(L().tCliDeleted)})}
+});
+document.addEventListener('change',ev=>{
+  const t=ev.target,id=t.dataset.gdesc||t.dataset.gcat;if(!id)return;
+  const m=st.mv.find(x=>x.id===id);if(!m)return;
+  if(t.dataset.gdesc)m.desc=t.value.trim();else m.cat=t.value;
+  m.just=true;save();render();
+});
+$('back').onclick=()=>{openCli=null;show('cli')};
+$('fCat').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const name=$('newCat').value.trim();if(!name)return;
+  if(outCats().some(c=>norm(catName(c))===norm(name))){toast(L().tCatExists);return}
+  const id='c_'+uid();st.catNames[id]=name;st.outCats.splice(st.outCats.indexOf('other'),0,id);
+  save();$('newCat').value='';render();toast(L().tCatAdded);
+});
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-delcat]');if(!b)return;
+  const c=b.dataset.delcat,n=st.mv.filter(m=>m.cat===c).length;
+  ask(L().qDelCat(n),()=>{st.outCats=st.outCats.filter(x=>x!==c);st.mv.forEach(m=>{if(m.cat===c)m.cat='other'});save();render();toast(L().tDeleted)});
+});
+$('dev').onchange=()=>{st.dev=$('dev').value;save();render()};
+$('langSel').onchange=()=>setLang($('langSel').value);
+/* ---------- sign in ---------- */
+let aMode='in';
+function authMsg(t){$('aMsg').textContent=t||'';$('aMsg').hidden=!t}
+function authTexts(){const l=L();$('aGo').textContent=aMode==='in'?l.signIn:l.signUp;$('aSwitch').textContent=aMode==='in'?l.toSignUp:l.toSignIn;$('aPw').autocomplete=aMode==='in'?'current-password':'new-password';$('aForgot').hidden=aMode!=='in'}
+function showAuth(){$('auth').hidden=false;$('fAuth').hidden=false;$('fNewPw').hidden=true;authTexts()}
+function errText(e){const m=String(e&&e.message||'').toLowerCase(),l=L();
+  if(m.includes('invalid login'))return l.msgBad;if(m.includes('not confirmed'))return l.msgNotConf;if(m.includes('rate')||m.includes('too many')||e.status===429)return l.msgRate;
+  if(m.includes('password')&&m.includes('6'))return l.msgShort;return l.msgErr}
+function onLogin(session){
+  if(!session||UID===session.user.id){$('auth').hidden=true;return}
+  UID=session.user.id;EMAIL=session.user.email||'';synced=false;lastW={};parts={s:null,c:null,m:{}};
+  st=blank();dirty=false;
+  try{const c=JSON.parse(localStorage.getItem(CACHE+':'+UID));if(c&&c.st&&c.st.clients){st=c.st;dirty=!!c.dirty}}catch(e){}
+  normalize();reconcile();$('accEmail').textContent=EMAIL;$('auth').hidden=true;authMsg('');
+  applyLang();show('ops');connect();
+}
+function onLogout(){
+  if(chan){SB.removeChannel(chan);chan=null}
+  UID=null;EMAIL='';synced=false;lastW={};st=blank();try{const p=JSON.parse(localStorage.getItem(CACHE+':prefs'));if(p){st.lang=p.lang||st.lang;st.theme=p.theme;st.acc=p.acc}}catch(e){}
+  normalize();applyLang();showAuth();
+}
+$('aSwitch').onclick=()=>{aMode=aMode==='in'?'up':'in';authMsg('');authTexts()};
+$('fAuth').addEventListener('submit',async ev=>{
+  ev.preventDefault();if(!SB){authMsg(L().msgErr);return}
+  const email=$('aEmail').value.trim(),password=$('aPw').value,l=L();
+  if(password.length<6){authMsg(l.msgShort);return}
+  $('aGo').disabled=true;authMsg('');
+  try{
+    if(aMode==='in'){
+      const {data,error}=await SB.auth.signInWithPassword({email,password});
+      if(error)authMsg(errText(error));else onLogin(data.session);
+    }else{
+      const {data,error}=await SB.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});
+      if(error)authMsg(errText(error));else if(data.session)onLogin(data.session);else{aMode='in';authTexts();authMsg(l.msgConfirm)}
+    }
+  }catch(e){authMsg(L().msgErr)}
+  $('aGo').disabled=false;
+});
+$('aForgot').onclick=async()=>{
+  const email=$('aEmail').value.trim();if(!email){authMsg(L().msgEmail);return}
+  try{const {error}=await SB.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});authMsg(error?errText(error):L().msgReset)}catch(e){authMsg(L().msgErr)}
+};
+$('fNewPw').addEventListener('submit',async ev=>{
+  ev.preventDefault();const password=$('aNewPw').value;if(password.length<6){authMsg(L().msgShort);return}
+  const {data,error}=await SB.auth.updateUser({password});
+  if(error){authMsg(errText(error));return}
+  toast(L().pwSaved);const {data:{session}}=await SB.auth.getSession();UID=null;onLogin(session);
+});
+$('logout').onclick=async()=>{try{await SB.auth.signOut()}catch(e){}onLogout()};
+
+applyLang();show('ops');
+if(!SB){showAuth();authMsg(L().msgErr)}
+else{
+  SB.auth.onAuthStateChange((event,session)=>{
+    if(event==='PASSWORD_RECOVERY'){$('auth').hidden=false;$('fAuth').hidden=true;$('fNewPw').hidden=false;authMsg('');return}
+    if(event==='SIGNED_OUT'){if(UID)onLogout();return}
+    if(session&&(event==='SIGNED_IN'||event==='INITIAL_SESSION')&&$('fNewPw').hidden)setTimeout(()=>onLogin(session),0);
+    if(!session&&event==='INITIAL_SESSION')showAuth();
+  });
+}
+}
+</script>
+</body>
+</html>
